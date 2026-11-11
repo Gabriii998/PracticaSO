@@ -181,10 +181,14 @@ Opcionales del enunciado sin implementar: `PUT /prompt/{id}`, `PUT /tool/{id}`,
 
 ## 10. Cómo ejecutar
 
-1. NetBeans: arrancar Java DB y hacer *Run* del proyecto (despliega en
-   GlassFish y recrea las tablas).
-2. Abrir `http://localhost:8080/Homework1/install.jsp` una vez.
-3. Ejecutar la colección de Postman.
+1. Alternativa automática: ejecutar `run-backend.bat`. Detecta Java, GlassFish,
+   Derby y Ant sin depender de la ubicación de este proyecto. Si alguna
+   instalación no está en una ubicación estándar, se puede definir
+   `JAVA_HOME`, `GLASSFISH_HOME`, `ANT_HOME` o `DERBY_HOME` antes de ejecutarlo.
+2. Alternativa manual: arrancar Java DB desde NetBeans y hacer *Run* del
+   proyecto (despliega en GlassFish y recrea las tablas).
+3. Abrir `http://localhost:8080/Homework1/install.jsp` una vez.
+4. Ejecutar la colección de Postman.
 
 ## 11. Antes de dar un cambio por terminado
 

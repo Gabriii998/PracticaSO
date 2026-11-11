@@ -38,3 +38,13 @@ El sistema está dividido en dos partes principales:
 Seguramente no: 
    N promp -> M eines
    Tool N ─── M Tool, si una herramienta puede depender de otras.
+
+---
+
+Conseguir que compile correctamente en NetBeans con GlassFish.
+Desplegarlo.
+Ejecutar install.jsp.
+Probar los endpoints con Postman.
+Corregir errores reales de respuestas HTTP o consultas.
+Solo después empezar el frontend o preparar la entrega.
+
