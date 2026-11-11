@@ -1,201 +1,180 @@
-# Steering: backend REST (SOB, práctica 1)
+# Steering: backend REST (SOB, practice 1)
 
-Trigger: siempre activo para cualquier tarea dentro de `Backend/`.
-Fuente de verdad funcional: `EnunciadoParte1_Backend.pdf`. Si este fichero y el
-enunciado se contradicen, gana el enunciado y hay que corregir este fichero.
+Trigger: always active for any task inside `Backend/`.
+Functional source of truth: `EnunciadoParte1_Backend.pdf`. If this file and
+the assignment contradict each other, the assignment wins and this file must
+be corrected.
 
-## 1. Contexto
+## 1. Context
 
-API REST que actúa como repositorio de **prompts** (plantillas para un LLM) y
-**tools** (programas Python) propiedad de **customers** (usuarios registrados).
-Solo almacena y sirve metadatos: nunca ejecuta prompts ni código.
+REST API acting as a repository for **prompts** (templates for an LLM) and
+**tools** (reusable programs) owned by **customers** (registered users).
+It only stores and serves metadata: it never executes prompts or code.
 
-Consumidores: Postman (cliente y juego de pruebas de esta práctica) y, en la
-práctica 2, un frontend Jakarta MVC que es otro proyecto. Aquí no va código de
-vistas, sesiones ni MVC.
+Consumers: Postman (client and test suite for this practice) and, in practice
+2, a Jakarta MVC frontend that is a separate project. There is no view,
+session, or MVC code here.
 
-## 2. Stack (versiones exactas)
+## 2. Stack (exact versions)
 
-| Pieza | Versión / valor |
+| Component | Version / value |
 |---|---|
-| JDK | 17 (GlassFish 6.2.1 no arranca con JDK más nuevos) |
-| Servidor | GlassFish 6.2.1, Jakarta EE 9, dominio `domain1` |
-| API | JAX-RS (Jersey) + JSON-B (Yasson). Paquetes `jakarta.*`, nunca `javax.*` |
-| Persistencia | JPA con EclipseLink 3.0 sobre Java DB (Derby) en `localhost:1527` |
-| Build | Proyecto web NetBeans/Ant. No hay Maven ni Gradle; no añadir dependencias |
-| Pruebas | Postman (aplicación de escritorio) |
+| JDK | 17 (GlassFish 6.2.1 does not start with newer JDKs) |
+| Server | GlassFish 6.2.1, Jakarta EE 9, `domain1` domain |
+| API | JAX-RS (Jersey) + JSON-B (Yasson). `jakarta.*` packages, never `javax.*` |
+| Persistence | JPA with EclipseLink 3.0 over Java DB (Derby) on `localhost:1527` |
+| Build | NetBeans/Ant web project. No Maven or Gradle; do not add dependencies |
+| Testing | Postman (desktop application) |
 
-Nombres fijos que no se renombran: unidad de persistencia `Homework1PU`,
-datasource `java:app/jdbc/homework1`, contexto web `/Homework1`.
+Fixed names that must not be renamed: persistence unit `Homework1PU`,
+datasource `java:app/jdbc/homework1`, web context `/Homework1`.
 
-## 3. Arquitectura
+## 3. Architecture
 
 ```
 Postman / frontend
       │  HTTP + JSON
-authn.RESTRequestFilter      solo actúa en métodos anotados con @Secured
+authn.RESTRequestFilter      only acts on methods annotated with @Secured
       │
-service.*FacadeREST          un @Stateless por recurso: REST + validación + consultas
-      │  EntityManager (JTA, inyectado)
-model.entities.*             entidades JPA, también son el JSON de entrada y salida
+service.*FacadeREST          one @Stateless per resource: REST + validation + queries
+      │  EntityManager (JTA, injected)
+model.entities.*             JPA entities, also input and output JSON
       │
 Derby
 ```
 
-| Ruta | Contenido |
+| Path | Contents |
 |---|---|
 | `src/java/model/entities/` | `Customer`, `Prompt`, `Tool` |
-| `src/java/service/` | `RESTapp` (ruta base), `AbstractFacade`, `PromptFacadeREST`, `ToolFacadeREST`, `CustomerFacadeREST` |
-| `src/java/authn/` | `Secured`, `RESTRequestFilter`, `Credentials` (código del profesor) |
-| `src/conf/persistence.xml` | esquema `drop-and-create`: cada despliegue borra los datos |
-| `web/install.jsp` | única carga de datos iniciales |
-| `postman/` | colección y entorno exportados de Postman |
-| `build/`, `dist/` | generados; nunca se editan |
+| `src/java/service/` | `RESTapp` (base path), `AbstractFacade`, `PromptFacadeREST`, `ToolFacadeREST`, `CustomerFacadeREST` |
+| `src/java/authn/` | `Secured`, `RESTRequestFilter`, `Credentials` (teacher-provided code) |
+| `src/conf/persistence.xml` | `drop-and-create` schema: every deployment deletes the data |
+| `web/install.jsp` | only initial data loader |
+| `postman/` | exported Postman collection and environment |
+| `build/`, `dist/` | generated; never edit them |
 
-No hay capa de servicio ni DTOs separados: son decisiones tomadas a propósito
-para mantener la práctica simple. No introducirlos sin pedirlo.
+There is no service or separate DTO layer: these are deliberate decisions to
+keep the practice simple. Do not introduce them without asking.
 
-## 4. Modelo de datos
+## 4. Data model
 
-| Relación | Lado propietario (tiene la FK) | Lado inverso |
+| Relationship | Owning side (has the FK) | Inverse side |
 |---|---|---|
 | Customer 1–N Prompt | `Prompt.author` (`@ManyToOne`) | `Customer.prompts` (`mappedBy="author"`) |
 | Customer 1–N Tool | `Tool.author` (`@ManyToOne`) | `Customer.tools` (`mappedBy="author"`) |
-| Prompt N–M Tool | `Prompt.tools` (tabla `PROMPT_TOOL`) | `Tool.prompts` (`mappedBy="tools"`) |
+| Prompt N–M Tool | `Prompt.tools` (`PROMPT_TOOL` table) | `Tool.prompts` (`mappedBy="tools"`) |
 | Customer 1–1 Credentials | `Customer.credentials` | — |
 
-- El usuario y la contraseña viven en `authn.Credentials`, no en `Customer`.
-- `Prompt.tags` es un `@ElementCollection` (tabla `PROMPT_TAGS`).
-- Columnas reales que no coinciden con el nombre del campo: `language` → `LANG`
-  (`LANGUAGE` es reservada en Derby), `isPrivate` → `ISPRIVATE` (`SMALLINT` 0/1),
-  `author` → `AUTHOR_ID`.
-- `Tool.code` es `@Lob`. `Prompt.template` es `VARCHAR(255)` por decisión del
-  equipo: una plantilla más larga falla al guardarse.
+- The username and password live in `authn.Credentials`, not in `Customer`.
+- `Prompt.tags` is an `@ElementCollection` (`PROMPT_TAGS` table).
+- Actual columns that differ from field names: `language` → `LANG`
+  (`LANGUAGE` is reserved in Derby), `isPrivate` → `ISPRIVATE`
+  (`SMALLINT` 0/1), `author` → `AUTHOR_ID`.
+- `Tool.code` is a `@Lob`. `Prompt.template` is `VARCHAR(255)` by team
+  decision: a longer template fails when saved.
 
-## 5. Contrato de la API
+## 5. API contract
 
-Base: `http://localhost:8080/Homework1/rest/api/v1`. La versión va en
-`@ApplicationPath` de `RESTapp`; una v2 sería otra ruta base, no un parámetro.
+Base: `http://localhost:8080/Homework1/rest/api/v1`. The version is in
+`@ApplicationPath` in `RESTapp`; a v2 would be another base path, not a
+parameter.
 
-| Método y ruta | Auth | Respuestas |
+| Method and path | Auth | Responses |
 |---|---|---|
-| `GET /prompt?author=&tag=` | no | 200, lista ordenada por título |
-| `GET /prompt/{id}` | solo si es privado | 200, 401, 404 |
+| `GET /prompt?author=&tag=` | no | 200, list ordered by title |
+| `GET /prompt/{id}` | only if private | 200, 401, 404 |
 | `POST /prompt` | `@Secured` | 201 + `Location` + `{"id":n}`, 400 |
-| `GET /prompt/{id}/tools` | solo si es privado | 200, 204 si no tiene tools, 401, 404 |
-| `PUT /prompt/{id}/tools` (cuerpo `[1,3]`) | `@Secured` | 204, 400, 404 |
-| `GET /tool?author=&language=` | no | 200, lista ordenada por nombre |
-| `GET /tool/{id}` | solo si es privada | 200, 401, 404 |
+| `GET /prompt/{id}/tools` | only if private | 200, 204 if it has no tools, 401, 404 |
+| `PUT /prompt/{id}/tools` (body `[1,3]`) | `@Secured` | 204, 400, 404 |
+| `GET /tool?author=&language=` | no | 200, list ordered by name |
+| `GET /tool/{id}` | only if private | 200, 401, 404 |
 | `POST /tool` | `@Secured` | 201 + `Location` + `{"id":n}`, 400 |
 | `GET /customer` | no | 200 |
-| `GET /customer/{id}` | no | 200 con `_links`, 404 |
+| `GET /customer/{id}` | no | 200 with `_links`, 404 |
 
-Reglas del contrato:
+Contract rules:
 
-- **Filtros**: siempre en la consulta JPQL, nunca filtrando listas en Java.
-  `author` es el `username` de las credenciales (p. ej. `?author=sob`).
-- **Privados en listados**: se devuelven siempre, pero reducidos. Prompt: `id`,
+- **Filters**: always in the JPQL query, never by filtering lists in Java.
+  `author` is the credentials `username` (for example `?author=sob`).
+- **Private resources in lists**: always returned, but reduced. Prompt: `id`,
   `title`, `author`, `creationDate`. Tool: `id`, `name`, `author`, `language`.
-  Esto no depende de si el cliente está autenticado.
-- **JSON de Prompt**: `id`, `title`, `description`, `template`, `private`,
-  `tags`, `creationDate`, `author` (objeto customer). Las tools no van dentro:
-  se piden en `/prompt/{id}/tools`.
-- **JSON de Tool**: `id`, `name`, `description`, `language`, `code`, `version`,
+  This does not depend on whether the client is authenticated.
+- **Prompt JSON**: `id`, `title`, `description`, `template`, `private`, `tags`,
+  `creationDate`, `author` (customer object). Tools are not included: request
+  them at `/prompt/{id}/tools`.
+- **Tool JSON**: `id`, `name`, `description`, `language`, `code`, `version`,
   `private`, `creationDate`, `author`.
-- **JSON de Customer**: `id`, `name`, `email`, `username`. Nunca la contraseña.
-- **POST**: el autor llega como `"author": {"id": n}` y las tools como
-  `"tools": [{"id": n}]`. El servidor ignora `id` y `creationDate` del cliente y
-  pone los suyos. `language` vacío se guarda como `python`.
-- **Errores 400**: cuerpo `{"error": "mensaje"}`.
+- **Customer JSON**: `id`, `name`, `email`, `username`. Never the password.
+- **POST**: the author arrives as `"author": {"id": n}` and tools as
+  `"tools": [{"id": n}]`. The server ignores client `id` and `creationDate`
+  and sets its own. Empty `language` is stored as `python`.
+- **400 errors**: body `{"error": "message"}`.
 - **HATEOAS**: `"_links": {"last-prompt-added": {"href": "/prompt/3"},
-  "last-tool-added": {"href": "/tool/3"}}`; se omite el enlace que no exista.
+  "last-tool-added": {"href": "/tool/3"}}`; omit a link that does not exist.
 
-Opcionales del enunciado sin implementar: `PUT /prompt/{id}`, `PUT /tool/{id}`,
+Assignment options not implemented: `PUT /prompt/{id}`, `PUT /tool/{id}`,
 `DELETE /tool/{id}`, `PUT /customer/{id}`, XML.
 
-## 6. Convenciones de código
+## 6. Code conventions
 
-- Identificadores en inglés y `camelCase`; el campo clave se llama `id`.
-- IDs: `Long`, `GenerationType.SEQUENCE`, generador `<Entidad>_Gen` con
-  `allocationSize = 1`. Nunca se asignan a mano.
-- Una clase `<Recurso>FacadeREST` por recurso, `@Stateless`, que extiende
-  `AbstractFacade<T>` y declara `@Path`, `@Produces` y `@Consumes` JSON a nivel
-  de clase.
-- Los métodos REST devuelven `Response` con el código explícito, salvo los
-  listados, que devuelven la `List` directamente.
-- Un método REST no puede llamarse igual que uno de `AbstractFacade` con los
-  mismos parámetros (`create`, `edit`, `remove`): usar `createPrompt`, etc.
-- No lanzar excepciones para errores esperados dentro de un `@Stateless` (el
-  contenedor las envuelve y sale un 500): devolver el `Response` de error.
-- Ciclos y datos sensibles se cortan con `@JsonbTransient`. En el campo oculta
-  lectura y escritura; en el getter solo oculta la salida (así `Prompt.tools`
-  se acepta en el POST pero no se devuelve).
-- Autenticación obligatoria: `@Secured`. Autenticación condicional (recurso
-  público salvo que sea privado): `isAuthenticated(authorization)` de
-  `AbstractFacade` con `@HeaderParam(HttpHeaders.AUTHORIZATION)`.
-- Consultas con filtros opcionales: JPQL construido con `StringBuilder` y
-  parámetros con nombre. No usar `:param IS NULL OR ...` (Derby lo rechaza).
-- `EntityManager` siempre inyectado con `@PersistenceContext`; nunca
-  `EntityManagerFactory` ni transacciones manuales.
+- Identifiers in English and `camelCase`; the key field is called `id`.
+- IDs: `Long`, `GenerationType.SEQUENCE`, `<Entity>_Gen` generator with
+  `allocationSize = 1`. Never assign them manually.
+- One `<Resource>FacadeREST` class per resource, `@Stateless`, extending
+  `AbstractFacade<T>` and declaring `@Path`, `@Produces`, and `@Consumes`
+  JSON at class level.
+- REST methods return `Response` with an explicit status, except list methods,
+  which return `List` directly.
+- A REST method cannot have the same name and parameters as an
+  `AbstractFacade` method (`create`, `edit`, `remove`): use `createPrompt`, etc.
+- Do not throw expected errors inside a `@Stateless` (the container wraps them
+  and returns 500): return an error `Response`.
+- Cut cycles and sensitive data with `@JsonbTransient`. On a field it hides
+  reading and writing; on a getter it only hides output (`Prompt.tools` is
+  accepted in POST but not returned).
+- Required authentication: `@Secured`. Conditional authentication (public
+  unless private): `isAuthenticated(authorization)` from `AbstractFacade` with
+  `@HeaderParam(HttpHeaders.AUTHORIZATION)`.
+- Optional-filter queries use `StringBuilder` and named parameters. Do not use
+  `:param IS NULL OR ...` (Derby rejects it).
+- Always inject `EntityManager` with `@PersistenceContext`; never use
+  `EntityManagerFactory` or manual transactions.
 
-## 7. Defectos conocidos: no copiarlos
+## 7. Known defects: do not copy them
 
-| Dónde | Defecto | Qué hacer |
+| Where | Defect | What to do |
 |---|---|---|
-| `Comment`, `Topic`, `CommentFacadeREST` | Ejemplos del esqueleto, pendientes de borrar | No usarlos de modelo ni referenciarlos |
-| `authn.Credentials` | Importa `javax.xml.bind` | En código nuevo, `jakarta.*` |
-| `RESTRequestFilter` | Contraseña incorrecta devuelve 403 en vez de 401 | Código del profesor; no tocar sin pedirlo |
-| `AbstractFacade.findAll/findRange/count` | Tipos crudos y avisos `unchecked` | No replicar; consultas nuevas con `TypedQuery` |
-| `POST /prompt`, `POST /tool` | No comprueban que el autor sea el usuario autenticado | Decisión pendiente; no cambiar sin pedirlo |
-| Nombre de la base de datos | Es `homework1`; el enunciado pide `sob_grup_NN` | Cambiarlo en `glassfish-resources.xml` e `install.jsp` cuando se conozca el grupo |
+| `authn.Credentials` | Imports `javax.xml.bind` | Use `jakarta.*` in new code |
+| `RESTRequestFilter` | Wrong password returns 403 instead of 401 | Teacher-provided code; do not change without asking |
+| `AbstractFacade.findAll/findRange/count` | Raw types and unchecked warnings | Do not replicate; use `TypedQuery` for new queries |
+| `POST /prompt`, `POST /tool` | Do not check that the author is the authenticated user | Pending decision; do not change without asking |
+| Database name | It is `homework1`; the assignment asks for `sob_grup_NN` | Change it in `glassfish-resources.xml` and `install.jsp` once the group is known |
 
-## 8. Datos iniciales (`web/install.jsp`)
+## 8. Initial data (`web/install.jsp`)
 
-- Se ejecuta una sola vez tras cada despliegue; una segunda vez falla por clave
-  duplicada en `CREDENTIALS`.
-- Cada `INSERT` lleva la lista de columnas explícita y pide el ID con
-  `NEXT VALUE FOR <ENTIDAD>_GEN`.
-- Las claves foráneas usan literales (`1`, `2`) que suponen secuencias recién
-  creadas; por eso el orden de los `INSERT` importa.
-- Debe existir siempre el usuario `sob` / `sob` con su `Customer`.
-- Si cambia una entidad, se actualiza `install.jsp` en el mismo cambio.
+- Run once after each deployment; a second run fails because of a duplicate
+  key in `CREDENTIALS`.
+- Each `INSERT` has an explicit column list and requests the ID with
+  `NEXT VALUE FOR <ENTITY>_GEN`.
+- Foreign keys use literals (`1`, `2`) assuming fresh sequences; therefore
+  insert order matters.
+- The `sob` / `sob` user and its `Customer` must always exist.
+- If an entity changes, update `install.jsp` in the same change.
 
-## 9. Pruebas con Postman
+## 9. Testing
 
-- La colección exportada vive en `postman/SOB_P1.postman_collection.json` y el
-  entorno en `postman/local.postman_environment.json`. Cada cambio del contrato
-  actualiza la colección en el mismo cambio.
-- Variable de entorno `baseUrl` = `http://localhost:8080/Homework1/rest/api/v1`.
-  Ninguna petición lleva la URL escrita a mano.
-- Autenticación Basic a nivel de colección con `sob` / `sob`; las peticiones que
-  prueban el caso sin credenciales usan "No Auth".
-- Una carpeta por recurso (`prompt`, `tool`, `customer`). Cada petición tiene
-  en "Tests" al menos la comprobación del código HTTP.
-- Casos mínimos por endpoint: caso correcto; ID inexistente (404); recurso
-  privado sin credenciales (401); `@Secured` sin credenciales (401); entrada
-  inválida en cada regla de validación (400).
-- La colección debe pasar entera con el Collection Runner sobre una base recién
-  cargada: desplegar, abrir `install.jsp` una vez, ejecutar.
-- Los IDs creados por un POST se guardan en variables de colección; ninguna
-  petición posterior depende de un ID escrito a mano distinto de los sembrados.
+Functional API testing is defined in `test/TEST.md`. Postman must cover every
+implemented route with real objects, successful cases, invalid inputs,
+authentication failures, persistence checks, and exact HTTP assertions.
+Automated Java tests and JaCoCo coverage rules are also defined there.
 
-## 10. Cómo ejecutar
+## 10. How to run
 
-1. Alternativa automática: ejecutar `run-backend.bat`. Detecta Java, GlassFish,
-   Derby y Ant sin depender de la ubicación de este proyecto. Si alguna
-   instalación no está en una ubicación estándar, se puede definir
-   `JAVA_HOME`, `GLASSFISH_HOME`, `ANT_HOME` o `DERBY_HOME` antes de ejecutarlo.
-2. Alternativa manual: arrancar Java DB desde NetBeans y hacer *Run* del
-   proyecto (despliega en GlassFish y recrea las tablas).
-3. Abrir `http://localhost:8080/Homework1/install.jsp` una vez.
-4. Ejecutar la colección de Postman.
-
-## 11. Antes de dar un cambio por terminado
-
-- Compila sin errores y no añade avisos nuevos.
-- Entidades, `install.jsp`, colección de Postman y la tabla de la sección 5
-  dicen lo mismo.
-- Ninguna respuesta contiene la contraseña ni provoca un ciclo de serialización.
-- Se ha probado desplegado, no solo compilado; si no se pudo, se dice.
-- Si falta una decisión funcional que el enunciado no fija, se pregunta antes
-  de implementarla y la respuesta se anota en este fichero.
+1. Automatic alternative: run `run-backend.bat`. It detects Java, GlassFish,
+   Derby, and Ant without depending on this project's location. If an
+   installation is not in a standard location, define `JAVA_HOME`,
+   `GLASSFISH_HOME`, `ANT_HOME`, or `DERBY_HOME` before running it.
+2. Manual alternative: start Java DB from NetBeans and run the project
+   (deploys to GlassFish and recreates the tables).
+3. Open `http://localhost:8080/Homework1/install.jsp` once.
+4. Run the Postman collection as specified in `test/TEST.md`.
