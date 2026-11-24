@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Automated Java test suites for the backend (see test/TEST.md and test/COVERAGE.md).
+
+  Run from Backend/ with a JDK 17:
+      ant -f test/build-tests.xml            (unit + integration + coverage gates)
+      ant -f test/build-tests.xml test-unit
+      ant -f test/build-tests.xml test-integration
+
+  The production code is compiled separately into build/test/main-classes, so this
+  file does not interfere with the NetBeans build-impl.xml targets. Test tools
+  (JUnit 5 console launcher and JaCoCo) are downloaded once into test/lib.
+  GlassFish is located from GLASSFISH_HOME or nbproject/private/private.properties.
+-->
+<project name="Homework1-tests" default="test-all" basedir=".."
+         xmlns:jacoco="antlib:org.jacoco.ant">
+
+    <property environment="env"/>
+    <property file="nbproject/private/private.properties"/>
+    <condition property="gf.dir" value="${env.GLASSFISH_HOME}/glassfish">
+        <isset property="env.GLASSFISH_HOME"/>
+    </condition>
+    <property name="gf.dir" value="${j2ee.server.home}"/>
+    <property name="gf.modules" value="${gf.dir}/modules"/>
+    <property name="derby.lib" value="${gf.dir}/../javadb/lib"/>
+
+    <property name="junit.version" value="1.11.3"/>
+    <property name="jacoco.version" value="0.8.12"/>
+    <property name="maven.central" value="https://repo1.maven.org/maven2"/>
+    <property name="lib.dir" value="test/lib"/>
+    <property name="junit.jar" value="${lib.dir}/junit-platform-console-standalone-${junit.version}.jar"/>
+    <property name="jacoco.agent.jar" value="${lib.dir}/org.jacoco.agent-${jacoco.version}-runtime.jar"/>
+    <property name="jacoco.ant.jar" value="${lib.dir}/org.jacoco.ant-${jacoco.version}-nodeps.jar"/>
+
+    <property name="out.dir" value="build/test"/>
+    <property name="main.classes" value="${out.dir}/main-classes"/>
+    <property name="support.classes" value="${out.dir}/support-classes"/>
+    <property name="unit.classes" value="${out.dir}/unit-classes"/>
+    <property name="it.classes" value="${out.dir}/it-classes"/>
+    <property name="results.dir" value="${out.dir}/results"/>
+    <property name="jacoco.dir" value="${out.dir}/jacoco"/>
+    <property name="coverage.dir" value="${out.dir}/coverage"/>
+
+    <!-- Only the server libraries the production classes and the tests need. -->
+    <path id="server.path">
+        <fileset dir="${gf.modules}">
+            <include name="jakarta.persistence-api.jar"/>
+            <include name="org.eclipse.persistence.core.jar"/>
+            <include name="org.eclipse.persistence.jpa.jar"/>
+            <include name="org.eclipse.persistence.jpa.jpql.jar"/>
+            <include name="org.eclipse.persistence.asm.jar"/>
+            <include name="jakarta.ws.rs-api.jar"/>
+            <include name="jersey-common.jar"/>
+            <!-- In-process JAX-RS runtime for JaxRsPipelineIT. -->
+            <include name="jersey-server.jar"/>
+            <include name="jersey-client.jar"/>
+            <include name="jersey-hk2.jar"/>
+            <include name="jersey-media-json-binding.jar"/>
+            <include name="hk2-api.jar"/>
+            <include name="hk2-locator.jar"/>
+            <include name="hk2-utils.jar"/>
+            <include name="aopalliance-repackaged.jar"/>
+            <include name="javassist.jar"/>
+            <include name="osgi-resource-locator.jar"/>
+            <include name="jakarta.inject-api.jar"/>
+            <include name="jakarta.annotation-api.jar"/>
+            <include name="jakarta.ejb-api.jar"/>
+            <include name="jakarta.transaction-api.jar"/>
+            <include name="jakarta.validation-api.jar"/>
+            <include name="jakarta.xml.bind-api.jar"/>
+            <include name="jakarta.activation.jar"/>
+            <include name="jakarta.json.bind-api.jar"/>
+            <include name="jakarta.json.jar"/>
+            <include name="yasson.jar"/>
+            <include name="webservices-osgi.jar"/>
+        </fileset>
+        <fileset dir="${derby.lib}">
+            <include name="derby.jar"/>
+            <include name="derbyshared.jar"/>
+            <include name="derbytools.jar"/>
+        </fileset>
+    </path>
+
+    <path id="test.compile.path">
+        <path refid="server.path"/>
+        <pathelement location="${main.classes}"/>
+        <pathelement location="${junit.jar}"/>
+    </path>
+
+    <target name="-check-env">
+        <fail message="GlassFish not found at '${gf.dir}'. Define GLASSFISH_HOME.">
+            <condition><not><available file="${gf.modules}/jersey-common.jar"/></not></condition>
+        </fail>
+        <fail message="The tests must run on JDK 17 (current: ${java.specification.version}). Set JAVA_HOME.">
+            <condition><not><equals arg1="${java.specification.version}" arg2="17"/></not></condition>
+        </fail>
+    </target>
+
+    <target name="test-fetch-libs" description="Download JUnit console launcher and JaCoCo">
+        <mkdir dir="${lib.dir}"/>
+        <get skipexisting="true" dest="${junit.jar}"
+             src="${maven.central}/org/junit/platform/junit-platform-console-standalone/${junit.version}/junit-platform-console-standalone-${junit.version}.jar"/>
+        <get skipexisting="true" dest="${jacoco.agent.jar}"
+             src="${maven.central}/org/jacoco/org.jacoco.agent/${jacoco.version}/org.jacoco.agent-${jacoco.version}-runtime.jar"/>
+        <get skipexisting="true" dest="${jacoco.ant.jar}"
+             src="${maven.central}/org/jacoco/org.jacoco.ant/${jacoco.version}/org.jacoco.ant-${jacoco.version}-nodeps.jar"/>
+    </target>
+
+    <target name="test-compile" depends="-check-env,test-fetch-libs">
+        <delete dir="${out.dir}"/>
+        <mkdir dir="${main.classes}"/>
+        <mkdir dir="${support.classes}"/>
+        <mkdir dir="${unit.classes}"/>
+        <mkdir dir="${it.classes}"/>
+        <!-- -proc:none: the EclipseLink metamodel generator must not add classes to the coverage scope. -->
+        <javac srcdir="src/java" destdir="${main.classes}" release="17" debug="true"
+               includeantruntime="false" encoding="UTF-8" classpathref="server.path">
+            <compilerarg value="-proc:none"/>
+        </javac>
+        <javac srcdir="test/support/java" destdir="${support.classes}" release="17" debug="true"
+               includeantruntime="false" encoding="UTF-8" classpathref="test.compile.path">
+            <compilerarg value="-proc:none"/>
+        </javac>
+    </target>
+
+    <target name="-compile-unit" depends="test-compile">
+        <javac srcdir="test/unit/java" destdir="${unit.classes}" release="17" debug="true"
+               includeantruntime="false" encoding="UTF-8">
+            <classpath>
+                <path refid="test.compile.path"/>
+                <pathelement location="${support.classes}"/>
+            </classpath>
+            <compilerarg value="-proc:none"/>
+        </javac>
+    </target>
+
+    <target name="-compile-integration" depends="test-compile">
+        <javac srcdir="test/integration/java" destdir="${it.classes}" release="17" debug="true"
+               includeantruntime="false" encoding="UTF-8">
+            <classpath>
+                <path refid="test.compile.path"/>
+                <pathelement location="${support.classes}"/>
+            </classpath>
+            <compilerarg value="-proc:none"/>
+        </javac>
+        <copy todir="${it.classes}">
+            <fileset dir="test/integration/resources"/>
+        </copy>
+    </target>
+
+    <!-- Runs one suite under the JaCoCo agent; fails the build on any failed test. -->
+    <macrodef name="run-suite">
+        <attribute name="name"/>
+        <attribute name="classes"/>
+        <sequential>
+            <mkdir dir="${results.dir}/@{name}"/>
+            <mkdir dir="${jacoco.dir}"/>
+            <pathconvert property="@{name}.cp">
+                <path>
+                    <path refid="server.path"/>
+                    <pathelement location="${main.classes}"/>
+                    <pathelement location="${support.classes}"/>
+                    <pathelement location="@{classes}"/>
+                </path>
+            </pathconvert>
+            <java jar="${junit.jar}" fork="true" failonerror="true">
+                <jvmarg value="-javaagent:${jacoco.agent.jar}=destfile=${jacoco.dir}/@{name}.exec,includes=authn.*:service.*:model.*"/>
+                <jvmarg value="-Duser.timezone=UTC"/>
+                <arg value="execute"/>
+                <arg value="--fail-if-no-tests"/>
+                <arg value="--disable-banner"/>
+                <arg value="--disable-ansi-colors"/>
+                <arg value="--details=tree"/>
+                <arg value="--class-path"/>
+                <arg value="${@{name}.cp}"/>
+                <arg value="--include-classname=^.*(Test|IT)$"/>
+                <arg value="--scan-class-path"/>
+                <arg value="@{classes}"/>
+                <arg value="--reports-dir"/>
+                <arg value="${results.dir}/@{name}"/>
+            </java>
+        </sequential>
+    </macrodef>
+
+    <target name="test-unit" depends="-compile-unit" description="Unit tests with JaCoCo">
+        <run-suite name="unit" classes="${unit.classes}"/>
+    </target>
+
+    <target name="test-integration" depends="-compile-integration" description="Integration tests (EclipseLink + Derby in memory)">
+        <run-suite name="integration" classes="${it.classes}"/>
+    </target>
+
+    <!--
+      Coverage gates. Every production class is in scope; nothing is excluded.
+      Secured is an annotation and has no executable code, so JaCoCo does not list it.
+    -->
+    <macrodef name="coverage-report">
+        <attribute name="name"/>
+        <attribute name="title"/>
+        <attribute name="line"/>
+        <attribute name="branch"/>
+        <attribute name="method"/>
+        <element name="execfiles"/>
+        <sequential>
+            <jacoco:report>
+                <executiondata><execfiles/></executiondata>
+                <structure name="@{title}">
+                    <classfiles><fileset dir="${main.classes}"/></classfiles>
+                    <sourcefiles encoding="UTF-8"><fileset dir="src/java"/></sourcefiles>
+                </structure>
+                <html destdir="${coverage.dir}/@{name}"/>
+                <xml destfile="${coverage.dir}/@{name}/jacoco.xml"/>
+                <csv destfile="${coverage.dir}/@{name}/jacoco.csv"/>
+                <check failonviolation="false" violationsproperty="@{name}.violations">
+                    <rule element="BUNDLE">
+                        <limit counter="LINE" value="COVEREDRATIO" minimum="@{line}"/>
+                        <limit counter="BRANCH" value="COVEREDRATIO" minimum="@{branch}"/>
+                        <limit counter="METHOD" value="COVEREDRATIO" minimum="@{method}"/>
+                        <limit counter="CLASS" value="COVEREDRATIO" minimum="0.80"/>
+                    </rule>
+                </check>
+            </jacoco:report>
+            <loadfile property="@{name}.csv" srcfile="${coverage.dir}/@{name}/jacoco.csv"/>
+            <echo message="@{title} coverage (CSV: missed/covered per class):${line.separator}${@{name}.csv}"/>
+            <fail if="@{name}.violations" message="@{title} coverage gate failed: ${@{name}.violations}"/>
+            <echo message="@{title} coverage gate passed (line &gt;= @{line}, branch &gt;= @{branch}, method &gt;= @{method}, class &gt;= 0.80)."/>
+        </sequential>
+    </macrodef>
+
+    <target name="test-coverage" description="JaCoCo reports and gates for the existing .exec files">
+        <taskdef uri="antlib:org.jacoco.ant" resource="org/jacoco/ant/antlib.xml" classpath="${jacoco.ant.jar}"/>
+        <coverage-report name="unit" title="Unit tests" line="0.90" branch="0.80" method="0.90">
+            <execfiles><file file="${jacoco.dir}/unit.exec"/></execfiles>
+        </coverage-report>
+        <coverage-report name="integration" title="Integration tests" line="0.80" branch="0.80" method="0.80">
+            <execfiles><file file="${jacoco.dir}/integration.exec"/></execfiles>
+        </coverage-report>
+        <coverage-report name="combined" title="All Java tests" line="0.90" branch="0.80" method="0.90">
+            <execfiles><fileset dir="${jacoco.dir}" includes="*.exec"/></execfiles>
+        </coverage-report>
+    </target>
+
+    <target name="test-all" depends="test-unit,test-integration,test-coverage"
+            description="Unit + integration suites and coverage gates"/>
+</project>

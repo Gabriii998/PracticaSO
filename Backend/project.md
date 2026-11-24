@@ -46,11 +46,11 @@ Derby
 | Path | Contents |
 |---|---|
 | `src/java/model/entities/` | `Customer`, `Prompt`, `Tool` |
-| `src/java/service/` | `RESTapp` (base path), `AbstractFacade`, `PromptFacadeREST`, `ToolFacadeREST`, `CustomerFacadeREST` |
+| `src/java/service/` | `RESTapp` (base path), `AbstractFacade`, `PromptFacadeREST`, `ToolFacadeREST`, `CustomerFacadeREST`, `JsonBodyErrorMapper` (400 for unreadable JSON bodies) |
 | `src/java/authn/` | `Secured`, `RESTRequestFilter`, `Credentials` (teacher-provided code) |
 | `src/conf/persistence.xml` | `drop-and-create` schema: every deployment deletes the data |
 | `web/install.jsp` | only initial data loader |
-| `postman/` | exported Postman collection and environment |
+| `test/` | `TEST.md` (rules), `COVERAGE.md` (suites, paths, results), Java unit and integration tests, `build-tests.xml`, and `postman/` (collection, environment, batch runner) |
 | `build/`, `dist/` | generated; never edit them |
 
 There is no service or separate DTO layer: these are deliberate decisions to
@@ -108,7 +108,14 @@ Contract rules:
 - **POST**: the author arrives as `"author": {"id": n}` and tools as
   `"tools": [{"id": n}]`. The server ignores client `id` and `creationDate`
   and sets its own. Empty `language` is stored as `python`.
-- **400 errors**: body `{"error": "message"}`.
+- **400 errors**: body `{"error": "message"}`. This includes request bodies that
+  are not valid JSON (`"malformed JSON body"`) or whose values cannot be bound
+  to the expected type (`"invalid JSON body"`), mapped by `JsonBodyErrorMapper`.
+- **Authentication on `@Secured` routes**: no credentials or an unknown user
+  gives `401`; a known user with a wrong password gives `403` (team decision,
+  kept from the teacher's filter); credentials that cannot be split into
+  `user:password` give `400`. Conditional authentication on private resources
+  answers `401` in every failing case.
 - **HATEOAS**: `"_links": {"last-prompt-added": {"href": "/prompt/3"},
   "last-tool-added": {"href": "/tool/3"}}`; omit a link that does not exist.
 
@@ -145,7 +152,6 @@ Assignment options not implemented: `PUT /prompt/{id}`, `PUT /tool/{id}`,
 | Where | Defect | What to do |
 |---|---|---|
 | `authn.Credentials` | Imports `javax.xml.bind` | Use `jakarta.*` in new code |
-| `RESTRequestFilter` | Wrong password returns 403 instead of 401 | Teacher-provided code; do not change without asking |
 | `AbstractFacade.findAll/findRange/count` | Raw types and unchecked warnings | Do not replicate; use `TypedQuery` for new queries |
 | `POST /prompt`, `POST /tool` | Do not check that the author is the authenticated user | Pending decision; do not change without asking |
 | Database name | It is `homework1`; the assignment asks for `sob_grup_NN` | Change it in `glassfish-resources.xml` and `install.jsp` once the group is known |
@@ -158,7 +164,10 @@ Assignment options not implemented: `PUT /prompt/{id}`, `PUT /tool/{id}`,
   `NEXT VALUE FOR <ENTITY>_GEN`.
 - Foreign keys use literals (`1`, `2`) assuming fresh sequences; therefore
   insert order matters.
-- The `sob` / `sob` user and its `Customer` must always exist.
+- The `sob` / `sob` user and its `Customer` must always exist. A second user,
+  `alice` / `alice`, owns one public `javascript` tool (`reverse_text`) and no
+  prompts: the Postman suite uses it for the author and language filters and
+  for a HATEOAS response that only has `last-tool-added`.
 - If an entity changes, update `install.jsp` in the same change.
 
 ## 9. Testing
@@ -167,6 +176,16 @@ Functional API testing is defined in `test/TEST.md`. Postman must cover every
 implemented route with real objects, successful cases, invalid inputs,
 authentication failures, persistence checks, and exact HTTP assertions.
 Automated Java tests and JaCoCo coverage rules are also defined there.
+`test/COVERAGE.md` describes the three suites, the selected decision paths,
+and the latest results. Commands, with a JDK 17 as `JAVA_HOME`:
+
+| Suite | Command | Needs |
+|---|---|---|
+| Unit + integration + JaCoCo gates | `ant -f test/build-tests.xml` | GlassFish installed (only its libraries are used) |
+| Postman end to end | `test\postman\run-postman.bat` | Derby, GlassFish, Postman CLI; redeploys first |
+
+Run the Postman batch before the Java suites to keep both reports: the
+redeploy runs `ant clean`, which deletes `build/test`.
 
 ## 10. How to run
 
@@ -177,4 +196,5 @@ Automated Java tests and JaCoCo coverage rules are also defined there.
 2. Manual alternative: start Java DB from NetBeans and run the project
    (deploys to GlassFish and recreates the tables).
 3. Open `http://localhost:8080/Homework1/install.jsp` once.
-4. Run the Postman collection as specified in `test/TEST.md`.
+4. Run the Postman collection as specified in `test/TEST.md`, or the whole
+   batch with `test\postman\run-postman.bat` (it also does steps 1 and 3).

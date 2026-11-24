@@ -18,3 +18,6 @@ derby.log
 *.swp
 Thumbs.db
 .DS_Store
+
+# Test tools downloaded by Backend/test/build-tests.xml
+**/test/lib/

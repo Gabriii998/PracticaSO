@@ -38,9 +38,12 @@
             String data[] = new String[]{
                 /* Run once on a freshly deployed (empty) database: ids below assume sequences start at 1. */
                 "INSERT INTO " + schema + ".CREDENTIALS (ID, USERNAME, PASSWORD) VALUES (NEXT VALUE FOR CREDENTIALS_GEN, 'sob', 'sob')",
+                "INSERT INTO " + schema + ".CREDENTIALS (ID, USERNAME, PASSWORD) VALUES (NEXT VALUE FOR CREDENTIALS_GEN, 'alice', 'alice')",
                 "INSERT INTO " + schema + ".CUSTOMER (ID, NAME, EMAIL, CREDENTIALS_ID) VALUES (NEXT VALUE FOR CUSTOMER_GEN, 'SOB test user', 'sob@example.com', 1)",
+                "INSERT INTO " + schema + ".CUSTOMER (ID, NAME, EMAIL, CREDENTIALS_ID) VALUES (NEXT VALUE FOR CUSTOMER_GEN, 'Alice Tester', 'alice@example.com', 2)",
                 "INSERT INTO " + schema + ".TOOL (ID, NAME, DESCRIPTION, LANG, CODE, VERSION, ISPRIVATE, CREATIONDATE, AUTHOR_ID) VALUES (NEXT VALUE FOR TOOL_GEN, 'word_count', 'Counts the words of a text', 'python', 'def word_count(text):\n    return len(text.split())', '1.0', 0, CURRENT_TIMESTAMP, 1)",
                 "INSERT INTO " + schema + ".TOOL (ID, NAME, DESCRIPTION, LANG, CODE, VERSION, ISPRIVATE, CREATIONDATE, AUTHOR_ID) VALUES (NEXT VALUE FOR TOOL_GEN, 'to_upper', 'Upper-cases a text', 'python', 'def to_upper(text):\n    return text.upper()', '1.0', 1, CURRENT_TIMESTAMP, 1)",
+                "INSERT INTO " + schema + ".TOOL (ID, NAME, DESCRIPTION, LANG, CODE, VERSION, ISPRIVATE, CREATIONDATE, AUTHOR_ID) VALUES (NEXT VALUE FOR TOOL_GEN, 'reverse_text', 'Reverses a text', 'javascript', 'function reverseText(t) { return t.split(\"\").reverse().join(\"\"); }', '2.0', 0, CURRENT_TIMESTAMP, 2)",
                 "INSERT INTO " + schema + ".PROMPT (ID, TITLE, DESCRIPTION, TEMPLATE, ISPRIVATE, CREATIONDATE, AUTHOR_ID) VALUES (NEXT VALUE FOR PROMPT_GEN, 'Summarize text', 'Summarizes a text in a few sentences', 'Summarize the following text: {{text}}', 0, CURRENT_TIMESTAMP, 1)",
                 "INSERT INTO " + schema + ".PROMPT (ID, TITLE, DESCRIPTION, TEMPLATE, ISPRIVATE, CREATIONDATE, AUTHOR_ID) VALUES (NEXT VALUE FOR PROMPT_GEN, 'Code review', 'Reviews a piece of code', 'Review this code and list its problems: {{code}}', 1, CURRENT_TIMESTAMP, 1)",
                 "INSERT INTO " + schema + ".PROMPT_TAGS (PROMPT_ID, TAGS) VALUES (1, 'text')",

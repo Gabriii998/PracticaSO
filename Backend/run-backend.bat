@@ -79,8 +79,10 @@ echo === Comprobando Derby en el puerto 1527 ===
 netstat -ano | findstr /R /C:":1527 .*LISTENING" >nul
 if errorlevel 1 (
     echo Arrancando Derby...
-    start "Derby" /b cmd /c "set DERBY_SYSTEM_HOME=%DERBY_HOME%&& cd /d "%DERBY_BIN%"&& NetworkServerControl.bat start -h localhost -p 1527"
-    timeout /t 3 /nobreak >nul
+    rem Java is launched directly: nested quotes in "cmd /c" broke this line, and
+    rem "timeout" fails without an interactive console (automated test runs).
+    start "Derby" /b "%JAVA_EXE%" -Dderby.system.home="%DERBY_HOME%" -cp "%DERBY_BIN%\..\lib\*" org.apache.derby.drda.NetworkServerControl start -h localhost -p 1527
+    ping -n 6 127.0.0.1 >nul
 ) else (
     echo Derby ya estaba iniciado.
 )
@@ -104,7 +106,10 @@ if errorlevel 1 echo GlassFish ya estaba iniciado o requiere una revision manual
 
 echo === Compilando y desplegando ===
 pushd "%PROJECT_DIR%"
-call "%ANT_CMD%" -f "%PROJECT_DIR%build.xml" clean run
+rem NetBeans "run" opens a browser on the app; automated runs must not.
+set "ANT_BROWSER="
+if defined SOB_NO_BROWSER set "ANT_BROWSER=-Ddisplay.browser=false"
+call "%ANT_CMD%" -f "%PROJECT_DIR%build.xml" %ANT_BROWSER% clean run
 set "BUILD_ERROR=%ERRORLEVEL%"
 popd
 if not "%BUILD_ERROR%"=="0" (
@@ -116,7 +121,8 @@ echo.
 echo Despliegue correcto.
 echo Abre install.jsp una sola vez para cargar los datos iniciales:
 echo http://localhost:8080/Homework1/install.jsp
-start "" "http://localhost:8080/Homework1/"
+rem SOB_NO_BROWSER=1 is set by the automated test runner.
+if not defined SOB_NO_BROWSER start "" "http://localhost:8080/Homework1/"
 endlocal
 exit /b 0
 

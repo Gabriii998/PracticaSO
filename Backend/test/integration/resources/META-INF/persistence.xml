@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Test-only persistence unit: same entities and mappings as Homework1PU, but
+  RESOURCE_LOCAL over an in-memory embedded Derby database that exists only
+  while the integration JVM runs. It never touches the deployed database.
+-->
+<persistence xmlns="https://jakarta.ee/xml/ns/persistence"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="3.0"
+             xsi:schemaLocation="https://jakarta.ee/xml/ns/persistence https://jakarta.ee/xml/ns/persistence/persistence_3_0.xsd">
+  <persistence-unit name="Homework1IT" transaction-type="RESOURCE_LOCAL">
+    <provider>org.eclipse.persistence.jpa.PersistenceProvider</provider>
+    <class>authn.Credentials</class>
+    <class>model.entities.Customer</class>
+    <class>model.entities.Prompt</class>
+    <class>model.entities.Tool</class>
+    <exclude-unlisted-classes>true</exclude-unlisted-classes>
+    <properties>
+      <property name="jakarta.persistence.jdbc.driver" value="org.apache.derby.jdbc.EmbeddedDriver"/>
+      <property name="jakarta.persistence.jdbc.url" value="jdbc:derby:memory:homework1it;create=true"/>
+      <property name="jakarta.persistence.jdbc.user" value="root"/>
+      <property name="jakarta.persistence.jdbc.password" value="root"/>
+      <property name="jakarta.persistence.schema-generation.database.action" value="drop-and-create"/>
+      <!-- Every read goes to the database, so tests observe what was really stored. -->
+      <property name="eclipselink.cache.shared.default" value="false"/>
+      <property name="eclipselink.weaving" value="false"/>
+      <!-- SEVERE hides the expected "does not exist" warnings of drop-and-create on an empty database. -->
+      <property name="eclipselink.logging.level" value="SEVERE"/>
+    </properties>
+  </persistence-unit>
+</persistence>

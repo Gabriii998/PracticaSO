@@ -1,0 +1,134 @@
+package integration;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import authn.RESTRequestFilter;
+import jakarta.json.Json;
+import jakarta.json.JsonArray;
+import jakarta.json.JsonObject;
+import jakarta.persistence.EntityManager;
+import java.io.StringReader;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import service.JsonBodyErrorMapper;
+import testsupport.TestSupport;
+
+/**
+ * JAX-RS pipeline boundary: Jersey routing, the @Secured filter, JSON-B body
+ * reading/writing and JsonBodyErrorMapper, over the real persistence unit.
+ * Regression guard for request bodies that used to escape as container 500s.
+ */
+class JaxRsPipelineIT extends IntegrationTestBase {
+
+    private EntityManager em;
+    private InProcessJersey jersey;
+    private long sob;
+    private long tool;
+    private long prompt;
+
+    @BeforeEach
+    void startJersey() throws SQLException {
+        sob = seedCustomer("sob", "sob", "SOB test user");
+        tool = seedTool("word_count", "python", false, sob);
+        prompt = seedPrompt("Private prompt", true, sob, "code");
+        seedLink(prompt, tool);
+
+        em = newEntityManager();
+        RESTRequestFilter filter = new RESTRequestFilter();
+        TestSupport.inject(filter, "em", em);
+        jersey = new InProcessJersey(prompts(em), tools(em), customers(em), filter, JsonBodyErrorMapper.class);
+    }
+
+    @AfterEach
+    void closeEntityManager() {
+        em.close();
+    }
+
+    /** One request in one transaction, as the container would run it. */
+    private InProcessJersey.Reply call(String method, String path, String authorization, String body) {
+        em.getTransaction().begin();
+        try {
+            return jersey.call(method, path, authorization, body);
+        } finally {
+            if (em.getTransaction().isActive()) {
+                em.getTransaction().commit();
+            }
+            em.clear();
+        }
+    }
+
+    private static JsonObject object(String json) {
+        return Json.createReader(new StringReader(json)).readObject();
+    }
+
+    private static JsonArray array(String json) {
+        return Json.createReader(new StringReader(json)).readArray();
+    }
+
+    private void assertJsonError(InProcessJersey.Reply reply, String message) {
+        assertEquals(400, reply.status);
+        assertTrue(reply.header("Content-Type").startsWith("application/json"), reply.header("Content-Type"));
+        assertEquals(Json.createObjectBuilder().add("error", message).build(), object(reply.body));
+    }
+
+    @Test
+    @DisplayName("POST /prompt with truncated JSON -> 400 malformed JSON body, nothing stored")
+    void malformedPromptBody() throws SQLException {
+        assertJsonError(call("POST", "prompt", TestSupport.basic("sob", "sob"), "{\"title\": "), "malformed JSON body");
+        assertEquals(1L, count("SELECT COUNT(*) FROM PROMPT"));
+    }
+
+    @Test
+    @DisplayName("POST /tool with a string author -> 400 invalid JSON body, nothing stored")
+    void wrongTypeInToolBody() throws SQLException {
+        assertJsonError(call("POST", "tool", TestSupport.basic("sob", "sob"),
+                "{\"name\":\"n\",\"code\":\"x\",\"author\":\"sob\"}"), "invalid JSON body");
+        assertEquals(1L, count("SELECT COUNT(*) FROM TOOL"));
+    }
+
+    @Test
+    @DisplayName("PUT /prompt/{id}/tools with [\"abc\"] -> 400 invalid JSON body, links unchanged")
+    void wrongTypeInIdList() throws SQLException {
+        assertJsonError(call("PUT", "prompt/" + prompt + "/tools", TestSupport.basic("sob", "sob"), "[\"abc\"]"),
+                "invalid JSON body");
+        assertEquals(List.of(tool), column("SELECT TOOLS_ID FROM PROMPT_TOOL WHERE PROMPTS_ID = ?", prompt)
+                .stream().map(v -> ((Number) v).longValue()).collect(Collectors.toList()));
+    }
+
+    @Test
+    @DisplayName("the @Secured filter runs before the body is read: no credentials -> 401 even for bad JSON")
+    void authenticationBeforeBody() {
+        assertEquals(401, call("POST", "tool", null, "{\"name\": ").status);
+        assertEquals(403, call("POST", "tool", TestSupport.basic("sob", "nope"), "{\"name\": ").status);
+    }
+
+    @Test
+    @DisplayName("POST /tool -> 201 with Location and {\"id\"} written by JSON-B; the row exists")
+    void createToolThroughThePipeline() throws SQLException {
+        InProcessJersey.Reply reply = call("POST", "tool", TestSupport.basic("sob", "sob"),
+                "{\"name\":\"slugify\",\"code\":\"def s(x): return x\",\"author\":{\"id\":" + sob + "}}");
+        assertEquals(201, reply.status);
+        long id = object(reply.body).getJsonNumber("id").longValue();
+        assertEquals(Set.of("id"), object(reply.body).keySet());
+        assertEquals(InProcessJersey.BASE + "tool/" + id, reply.header("Location"));
+        assertEquals("python", row("SELECT LANG FROM TOOL WHERE ID = ?", id).get(0));
+    }
+
+    @Test
+    @DisplayName("GET /prompt serializes the private summary without template, tags or tools")
+    void listJsonShape() {
+        InProcessJersey.Reply reply = call("GET", "prompt", null, null);
+        assertEquals(200, reply.status);
+        JsonArray list = array(reply.body);
+        assertEquals(1, list.size());
+        assertEquals(Set.of("id", "title", "author", "creationDate", "private"), list.getJsonObject(0).keySet());
+        assertEquals(Set.of("id", "name", "email", "username"), list.getJsonObject(0).getJsonObject("author").keySet());
+    }
+}

@@ -1,0 +1,3556 @@
+{
+  "info": {
+    "_postman_id": "6f1c2a52-5b1e-4f8e-9c39-0b5f1a2e7d10",
+    "name": "Homework1 REST API",
+    "description": "Functional end-to-end suite for /rest/api/v1 (see test/TEST.md). Ordered workflow: run it once against a freshly deployed backend; the first request loads install.jsp. Batch: test/postman/run-postman.bat",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Fail clearly when the environment is incomplete.",
+          "[\"appUrl\", \"baseUrl\", \"sobUser\", \"sobPassword\", \"aliceUser\", \"alicePassword\"].forEach(name => {",
+          "    if (!pm.environment.get(name)) { throw new Error(\"Missing environment variable: \" + name); }",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "00 Setup",
+      "description": "Loads the known fixture once. Fails if the database was not recreated by a fresh deployment.",
+      "item": [
+        {
+          "name": "Load install.jsp on a freshly deployed database",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is text/html\", () => pm.expect(ct()).to.match(/^text\\/html/));",
+                  "const inserted = (pm.response.text().match(/<pre> -> INSERT/g) || []).length;",
+                  "pm.test(\"all 13 fixture rows were inserted (fresh database)\", () => pm.expect(inserted).to.equal(13));",
+                  "pm.test(\"no insertion error\", () => pm.expect(pm.response.text()).to.not.include(\"Error inserting\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{appUrl}}/install.jsp"
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 Customers",
+      "description": "",
+      "item": [
+        {
+          "name": "GET /customer lists both fixture customers without credentials",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const list = pm.response.json();",
+                  "pm.test(\"exactly 2 customers\", () => pm.expect(list).to.have.lengthOf(2));",
+                  "pm.test(\"every customer has exactly id, name, email, username\", () => list.forEach(c => pm.expect(keys(c)).to.eql([\"email\",\"id\",\"name\",\"username\"])));",
+                  "pm.test(\"no password or credentials anywhere\", () => { pm.expect(pm.response.text()).to.not.match(/password|credentials/i); pm.expect(pm.response.text()).to.not.include(\"alice-secret\"); });",
+                  "const sob = list.find(c => c.username === need(\"sobUser\"));",
+                  "const alice = list.find(c => c.username === need(\"aliceUser\"));",
+                  "pm.test(\"sob fixture values\", () => pm.expect(sob).to.include({ name: \"SOB test user\", email: \"sob@example.com\" }));",
+                  "pm.test(\"alice fixture values\", () => pm.expect(alice).to.include({ name: \"Alice Tester\", email: \"alice@example.com\" }));",
+                  "pm.test(\"ids are numbers and distinct\", () => { pm.expect(sob.id).to.be.a(\"number\"); pm.expect(alice.id).to.be.a(\"number\"); pm.expect(sob.id).to.not.equal(alice.id); });",
+                  "pm.collectionVariables.set(\"sobId\", sob.id);",
+                  "pm.collectionVariables.set(\"aliceId\", alice.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/customer"
+          }
+        },
+        {
+          "name": "GET /customer/{unknown} is 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/customer/987654321"
+          }
+        },
+        {
+          "name": "GET /customer/{non-numeric} is 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/customer/abc"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Tools - read",
+      "description": "",
+      "item": [
+        {
+          "name": "GET /tool lists all tools by name, private ones reduced",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const list = pm.response.json();",
+                  "pm.test(\"exactly the 3 fixture tools ordered by name\", () => pm.expect(list.map(t => t.name)).to.eql([\"reverse_text\", \"to_upper\", \"word_count\"]));",
+                  "pm.test(\"public tools are complete\", () => { pm.expect(keys(list[0])).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"private\",\"version\"]); pm.expect(keys(list[2])).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"private\",\"version\"]); });",
+                  "pm.test(\"private tool shows only id, name, author, language (+private flag)\", () => pm.expect(keys(list[1])).to.eql([\"author\",\"id\",\"language\",\"name\",\"private\"]));",
+                  "pm.test(\"private tool summary values\", () => pm.expect(list[1]).to.deep.include({ name: \"to_upper\", language: \"python\", private: true }));",
+                  "pm.test(\"private tool code is not leaked\", () => pm.expect(pm.response.text()).to.not.include(\"text.upper()\"));",
+                  "pm.test(\"authors are customers without credentials\", () => list.forEach(t => pm.expect(keys(t.author)).to.eql([\"email\",\"id\",\"name\",\"username\"])));",
+                  "pm.test(\"authors are the fixture owners\", () => pm.expect(list.map(t => t.author.username)).to.eql([need(\"aliceUser\"), need(\"sobUser\"), need(\"sobUser\")]));",
+                  "pm.collectionVariables.set(\"reverseTextId\", list[0].id);",
+                  "pm.collectionVariables.set(\"toUpperId\", list[1].id);",
+                  "pm.collectionVariables.set(\"wordCountId\", list[2].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/tool"
+          }
+        },
+        {
+          "name": "GET /tool?author=alice",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"only alice's tool\", () => pm.expect(pm.response.json().map(t => t.id)).to.eql([Number(need(\"reverseTextId\"))]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/tool?author={{aliceUser}}"
+          }
+        },
+        {
+          "name": "GET /tool?language=python",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"only python tools, by name\", () => pm.expect(pm.response.json().map(t => t.name)).to.eql([\"to_upper\", \"word_count\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/tool?language=python"
+          }
+        },
+        {
+          "name": "GET /tool?author=sob&language=python",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"both filters applied\", () => pm.expect(pm.response.json().map(t => t.name)).to.eql([\"to_upper\", \"word_count\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/tool?author={{sobUser}}&language=python"
+          }
+        },
+        {
+          "name": "GET /tool?author=sob&language=javascript is empty",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"empty list\", () => pm.expect(pm.response.json()).to.eql([]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/tool?author={{sobUser}}&language=javascript"
+          }
+        },
+        {
+          "name": "GET /tool?author=nobody is empty",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"empty list\", () => pm.expect(pm.response.json()).to.eql([]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/tool?author=nobody"
+          }
+        },
+        {
+          "name": "GET /tool/{public} needs no credentials",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const t = pm.response.json();",
+                  "pm.test(\"complete tool\", () => pm.expect(keys(t)).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"private\",\"version\"]));",
+                  "pm.test(\"fixture values\", () => pm.expect(t).to.deep.include({ id: Number(need(\"wordCountId\")), name: \"word_count\", description: \"Counts the words of a text\", language: \"python\", version: \"1.0\", private: false, code: \"def word_count(text):\\n    return len(text.split())\" }));",
+                  "pm.test(\"author is sob\", () => pm.expect(t.author.id).to.equal(Number(need(\"sobId\"))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/tool/{{wordCountId}}"
+          }
+        },
+        {
+          "name": "GET /tool/{private} without credentials is 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/tool/{{toUpperId}}"
+          }
+        },
+        {
+          "name": "GET /tool/{private} with a wrong password is 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Basic c29iOndyb25nLXBhc3N3b3Jk"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/tool/{{toUpperId}}"
+          }
+        },
+        {
+          "name": "GET /tool/{private} with an unknown user is 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Basic bWFsbG9yeTpzb2I="
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/tool/{{toUpperId}}"
+          }
+        },
+        {
+          "name": "GET /tool/{private} with undecodable credentials is 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Basic ###not-base64###"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/tool/{{toUpperId}}"
+          }
+        },
+        {
+          "name": "GET /tool/{private} as sob",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const t = pm.response.json();",
+                  "pm.test(\"complete tool\", () => pm.expect(keys(t)).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"private\",\"version\"]));",
+                  "pm.test(\"private code is returned\", () => pm.expect(t).to.deep.include({ name: \"to_upper\", private: true, code: \"def to_upper(text):\\n    return text.upper()\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/tool/{{toUpperId}}"
+          }
+        },
+        {
+          "name": "GET /tool/{private} as another registered user (alice)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"private tool visible to any registered user\", () => pm.expect(pm.response.json().id).to.equal(Number(need(\"toUpperId\"))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{aliceUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{alicePassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/tool/{{toUpperId}}"
+          }
+        },
+        {
+          "name": "GET /tool/{unknown} is 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/tool/987654321"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Prompts - read",
+      "description": "",
+      "item": [
+        {
+          "name": "GET /prompt lists all prompts by title, private ones reduced",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const list = pm.response.json();",
+                  "pm.test(\"exactly the 2 fixture prompts ordered by title\", () => pm.expect(list.map(p => p.title)).to.eql([\"Code review\", \"Summarize text\"]));",
+                  "pm.test(\"private prompt shows only id, title, author, creationDate (+private flag)\", () => pm.expect(keys(list[0])).to.eql([\"author\",\"creationDate\",\"id\",\"private\",\"title\"]));",
+                  "pm.test(\"public prompt is complete and has no tools\", () => pm.expect(keys(list[1])).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"private\",\"tags\",\"template\",\"title\"]));",
+                  "pm.test(\"private template is not leaked\", () => pm.expect(pm.response.text()).to.not.include(\"list its problems\"));",
+                  "pm.test(\"public prompt values\", () => pm.expect(list[1]).to.deep.include({ description: \"Summarizes a text in a few sentences\", template: \"Summarize the following text: {{text}}\", private: false, tags: [\"text\"] }));",
+                  "pm.collectionVariables.set(\"codeReviewId\", list[0].id);",
+                  "pm.collectionVariables.set(\"summarizeId\", list[1].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt"
+          }
+        },
+        {
+          "name": "GET /prompt?tag=text",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"only the prompt tagged text\", () => pm.expect(pm.response.json().map(p => p.id)).to.eql([Number(need(\"summarizeId\"))]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt?tag=text"
+          }
+        },
+        {
+          "name": "GET /prompt?tag=code returns the private summary",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const list = pm.response.json();",
+                  "pm.test(\"only Code review\", () => pm.expect(list.map(p => p.id)).to.eql([Number(need(\"codeReviewId\"))]));",
+                  "pm.test(\"still reduced\", () => pm.expect(keys(list[0])).to.eql([\"author\",\"creationDate\",\"id\",\"private\",\"title\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt?tag=code"
+          }
+        },
+        {
+          "name": "GET /prompt?tag=missing is empty",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"empty list\", () => pm.expect(pm.response.json()).to.eql([]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt?tag=missing"
+          }
+        },
+        {
+          "name": "GET /prompt?author=alice is empty",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"alice has no prompts\", () => pm.expect(pm.response.json()).to.eql([]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt?author={{aliceUser}}"
+          }
+        },
+        {
+          "name": "GET /prompt?author=sob&tag=text",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"both filters applied\", () => pm.expect(pm.response.json().map(p => p.title)).to.eql([\"Summarize text\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt?author={{sobUser}}&tag=text"
+          }
+        },
+        {
+          "name": "GET /prompt/{public} needs no credentials",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"complete prompt without tools\", () => pm.expect(keys(p)).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"private\",\"tags\",\"template\",\"title\"]));",
+                  "pm.test(\"fixture values\", () => pm.expect(p).to.deep.include({ id: Number(need(\"summarizeId\")), title: \"Summarize text\", template: \"Summarize the following text: {{text}}\", private: false, tags: [\"text\"] }));",
+                  "pm.test(\"author is sob without credentials\", () => { pm.expect(keys(p.author)).to.eql([\"email\",\"id\",\"name\",\"username\"]); pm.expect(p.author.id).to.equal(Number(need(\"sobId\"))); });",
+                  "pm.test(\"creationDate is a date\", () => pm.expect(Date.parse(p.creationDate.replace(/\\[.*\\]$/, \"\"))).to.not.be.NaN);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt/{{summarizeId}}"
+          }
+        },
+        {
+          "name": "GET /prompt/{private} without credentials is 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt/{{codeReviewId}}"
+          }
+        },
+        {
+          "name": "GET /prompt/{private} with a wrong password is 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Basic c29iOndyb25nLXBhc3N3b3Jk"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt/{{codeReviewId}}"
+          }
+        },
+        {
+          "name": "GET /prompt/{private} as sob",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"complete prompt\", () => pm.expect(keys(p)).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"private\",\"tags\",\"template\",\"title\"]));",
+                  "pm.test(\"private values\", () => pm.expect(p).to.deep.include({ title: \"Code review\", private: true, template: \"Review this code and list its problems: {{code}}\", tags: [\"code\"] }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/prompt/{{codeReviewId}}"
+          }
+        },
+        {
+          "name": "GET /prompt/{unknown} is 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt/987654321"
+          }
+        },
+        {
+          "name": "GET /prompt/{non-numeric} is 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt/abc"
+          }
+        },
+        {
+          "name": "GET /prompt/{public}/tools anonymously reduces private tools",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const list = pm.response.json();",
+                  "pm.test(\"exactly the 2 linked tools\", () => pm.expect(list.map(t => t.id).sort((a, b) => a - b)).to.eql([Number(need(\"wordCountId\")), Number(need(\"toUpperId\"))].sort((a, b) => a - b)));",
+                  "const wc = list.find(t => t.id === Number(need(\"wordCountId\")));",
+                  "const up = list.find(t => t.id === Number(need(\"toUpperId\")));",
+                  "pm.test(\"public tool complete\", () => pm.expect(keys(wc)).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"private\",\"version\"]));",
+                  "pm.test(\"private tool reduced\", () => { pm.expect(keys(up)).to.eql([\"author\",\"id\",\"language\",\"name\",\"private\"]); pm.expect(up.private).to.equal(true); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt/{{summarizeId}}/tools"
+          }
+        },
+        {
+          "name": "GET /prompt/{public}/tools as sob shows complete tools",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const list = pm.response.json();",
+                  "pm.test(\"2 tools\", () => pm.expect(list).to.have.lengthOf(2));",
+                  "pm.test(\"all complete\", () => list.forEach(t => pm.expect(keys(t)).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"private\",\"version\"])));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/prompt/{{summarizeId}}/tools"
+          }
+        },
+        {
+          "name": "GET /prompt/{private}/tools without credentials is 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt/{{codeReviewId}}/tools"
+          }
+        },
+        {
+          "name": "GET /prompt/{private without tools}/tools as sob is 204",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"body is empty\", () => pm.expect(pm.response.text()).to.equal(\"\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/prompt/{{codeReviewId}}/tools"
+          }
+        },
+        {
+          "name": "GET /prompt/{unknown}/tools is 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt/987654321/tools"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Customers - HATEOAS on the fixture",
+      "description": "",
+      "item": [
+        {
+          "name": "GET /customer/{sob}: links to the last prompt and tool sob added",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const c = pm.response.json();",
+                  "pm.test(\"exactly id, name, email, username, _links\", () => pm.expect(keys(c)).to.eql([\"_links\",\"email\",\"id\",\"name\",\"username\"]));",
+                  "pm.test(\"identity\", () => pm.expect(c).to.include({ id: Number(need(\"sobId\")), username: need(\"sobUser\") }));",
+                  "pm.test(\"HATEOAS links\", () => pm.expect(c._links).to.eql({ \"last-prompt-added\": { href: \"/prompt/\" + need(\"codeReviewId\") }, \"last-tool-added\": { href: \"/tool/\" + need(\"toUpperId\") } }));",
+                  "pm.test(\"no password\", () => pm.expect(pm.response.text()).to.not.match(/password/i));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/customer/{{sobId}}"
+          }
+        },
+        {
+          "name": "GET /customer/{alice}: only the tool link (alice has no prompts)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const c = pm.response.json();",
+                  "pm.test(\"exactly id, name, email, username, _links\", () => pm.expect(keys(c)).to.eql([\"_links\",\"email\",\"id\",\"name\",\"username\"]));",
+                  "pm.test(\"identity\", () => pm.expect(c).to.include({ id: Number(need(\"aliceId\")), username: need(\"aliceUser\") }));",
+                  "pm.test(\"HATEOAS links\", () => pm.expect(c._links).to.eql({ \"last-tool-added\": { href: \"/tool/\" + need(\"reverseTextId\") } }));",
+                  "pm.test(\"no password\", () => pm.expect(pm.response.text()).to.not.match(/password/i));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/customer/{{aliceId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Tools - create",
+      "description": "",
+      "item": [
+        {
+          "name": "POST /tool without credentials is 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"slugify\",\n  \"description\": \"Turns a title into a slug\",\n  \"code\": \"def slugify(s):\\n    return s.lower().replace(' ', '-')\",\n  \"version\": \"0.3\",\n  \"author\": {\n    \"id\": {{sobId}}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tool"
+          }
+        },
+        {
+          "name": "POST /tool with an unknown user is 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Basic bWFsbG9yeTpzb2I="
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"slugify\",\n  \"description\": \"Turns a title into a slug\",\n  \"code\": \"def slugify(s):\\n    return s.lower().replace(' ', '-')\",\n  \"version\": \"0.3\",\n  \"author\": {\n    \"id\": {{sobId}}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tool"
+          }
+        },
+        {
+          "name": "POST /tool with a wrong password is 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Basic c29iOndyb25nLXBhc3N3b3Jk"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"slugify\",\n  \"description\": \"Turns a title into a slug\",\n  \"code\": \"def slugify(s):\\n    return s.lower().replace(' ', '-')\",\n  \"version\": \"0.3\",\n  \"author\": {\n    \"id\": {{sobId}}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tool"
+          }
+        },
+        {
+          "name": "POST /tool with credentials lacking ':' is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Basic c29i"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"slugify\",\n  \"description\": \"Turns a title into a slug\",\n  \"code\": \"def slugify(s):\\n    return s.lower().replace(' ', '-')\",\n  \"version\": \"0.3\",\n  \"author\": {\n    \"id\": {{sobId}}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tool"
+          }
+        },
+        {
+          "name": "POST /tool with malformed JSON is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"malformed JSON body\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"malformed JSON body\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"broken\", ",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tool"
+          }
+        },
+        {
+          "name": "POST /tool with a string where the author object is expected is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"invalid JSON body\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"invalid JSON body\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"slugify\",\n  \"description\": \"Turns a title into a slug\",\n  \"code\": \"def slugify(s):\\n    return s.lower().replace(' ', '-')\",\n  \"version\": \"0.3\",\n  \"author\": \"sob\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tool"
+          }
+        },
+        {
+          "name": "POST /tool without name is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"name and code are required\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"name and code are required\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Turns a title into a slug\",\n  \"code\": \"def slugify(s):\\n    return s.lower().replace(' ', '-')\",\n  \"version\": \"0.3\",\n  \"author\": {\n    \"id\": {{sobId}}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tool"
+          }
+        },
+        {
+          "name": "POST /tool with blank code is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"name and code are required\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"name and code are required\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"slugify\",\n  \"description\": \"Turns a title into a slug\",\n  \"code\": \"   \",\n  \"version\": \"0.3\",\n  \"author\": {\n    \"id\": {{sobId}}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tool"
+          }
+        },
+        {
+          "name": "POST /tool without author is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"author does not exist\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"author does not exist\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"slugify\",\n  \"description\": \"Turns a title into a slug\",\n  \"code\": \"def slugify(s):\\n    return s.lower().replace(' ', '-')\",\n  \"version\": \"0.3\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tool"
+          }
+        },
+        {
+          "name": "POST /tool with an unknown author is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"author does not exist\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"author does not exist\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"slugify\",\n  \"description\": \"Turns a title into a slug\",\n  \"code\": \"def slugify(s):\\n    return s.lower().replace(' ', '-')\",\n  \"version\": \"0.3\",\n  \"author\": {\n    \"id\": 987654321\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tool"
+          }
+        },
+        {
+          "name": "POST /tool creates a tool (server id, date and default language)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"body is exactly {id}\", () => pm.expect(keys(body)).to.eql([\"id\"]));",
+                  "pm.test(\"client id is ignored\", () => pm.expect(body.id).to.be.a(\"number\").and.to.not.equal(777));",
+                  "pm.test(\"Location points to the new tool\", () => pm.expect(pm.response.headers.get(\"Location\")).to.equal(need(\"baseUrl\") + \"/tool/\" + body.id));",
+                  "pm.collectionVariables.set(\"newToolId\", body.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"slugify\",\n  \"description\": \"Turns a title into a slug\",\n  \"code\": \"def slugify(s):\\n    return s.lower().replace(' ', '-')\",\n  \"version\": \"0.3\",\n  \"author\": {\n    \"id\": {{sobId}}\n  },\n  \"id\": 777,\n  \"creationDate\": \"2001-01-01T00:00:00Z[UTC]\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tool"
+          }
+        },
+        {
+          "name": "GET /tool/{new} shows the stored values",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const t = pm.response.json();",
+                  "pm.test(\"complete tool\", () => pm.expect(keys(t)).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"private\",\"version\"]));",
+                  "pm.test(\"stored values\", () => pm.expect(t).to.deep.include({ id: Number(need(\"newToolId\")), name: \"slugify\", description: \"Turns a title into a slug\", code: \"def slugify(s):\\n    return s.lower().replace(' ', '-')\", version: \"0.3\", private: false }));",
+                  "pm.test(\"language defaults to python\", () => pm.expect(t.language).to.equal(\"python\"));",
+                  "pm.test(\"author is the referenced customer\", () => pm.expect(t.author).to.eql({ id: Number(need(\"sobId\")), name: \"SOB test user\", email: \"sob@example.com\", username: need(\"sobUser\") }));",
+                  "pm.test(\"creation date is the server's, not the client's\", () => pm.expect(t.creationDate).to.not.include(\"2001-01-01\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/tool/{{newToolId}}"
+          }
+        },
+        {
+          "name": "POST /tool by alice: private javascript tool",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Location points to the new tool\", () => pm.expect(pm.response.headers.get(\"Location\")).to.equal(need(\"baseUrl\") + \"/tool/\" + body.id));",
+                  "pm.collectionVariables.set(\"alicePrivateToolId\", body.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{aliceUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{alicePassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"minify_js\",\n  \"description\": \"Minifies JS\",\n  \"language\": \"javascript\",\n  \"code\": \"function minify(s) { return s.trim(); }\",\n  \"version\": \"1.1\",\n  \"private\": true,\n  \"author\": {\n    \"id\": {{aliceId}}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tool"
+          }
+        },
+        {
+          "name": "GET /tool?language=javascript after creation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const list = pm.response.json();",
+                  "pm.test(\"alice's two javascript tools by name\", () => pm.expect(list.map(t => t.id)).to.eql([Number(need(\"alicePrivateToolId\")), Number(need(\"reverseTextId\"))]));",
+                  "pm.test(\"new private tool is reduced\", () => pm.expect(keys(list[0])).to.eql([\"author\",\"id\",\"language\",\"name\",\"private\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/tool?language=javascript"
+          }
+        },
+        {
+          "name": "GET /tool: rejected POSTs stored nothing",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"exactly 3 fixture + 2 created tools\", () => pm.expect(pm.response.json().map(t => t.name)).to.eql([\"minify_js\", \"reverse_text\", \"slugify\", \"to_upper\", \"word_count\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/tool"
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Prompts - create",
+      "description": "",
+      "item": [
+        {
+          "name": "POST /prompt without credentials is 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Translate to Catalan\",\n  \"description\": \"Translates a text\",\n  \"template\": \"Translate into Catalan: <text>\",\n  \"tags\": [\n    \"language\",\n    \"text\"\n  ],\n  \"author\": {\n    \"id\": {{sobId}}\n  },\n  \"tools\": [\n    {\n      \"id\": {{wordCountId}}\n    },\n    {\n      \"id\": {{newToolId}}\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt"
+          }
+        },
+        {
+          "name": "POST /prompt with a wrong password is 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Basic c29iOndyb25nLXBhc3N3b3Jk"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Translate to Catalan\",\n  \"description\": \"Translates a text\",\n  \"template\": \"Translate into Catalan: <text>\",\n  \"tags\": [\n    \"language\",\n    \"text\"\n  ],\n  \"author\": {\n    \"id\": {{sobId}}\n  },\n  \"tools\": [\n    {\n      \"id\": {{wordCountId}}\n    },\n    {\n      \"id\": {{newToolId}}\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt"
+          }
+        },
+        {
+          "name": "POST /prompt with malformed JSON is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"malformed JSON body\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"malformed JSON body\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\": ",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt"
+          }
+        },
+        {
+          "name": "POST /prompt with a string where a tool object is expected is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"invalid JSON body\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"invalid JSON body\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Translate to Catalan\",\n  \"description\": \"Translates a text\",\n  \"template\": \"Translate into Catalan: <text>\",\n  \"tags\": [\n    \"language\",\n    \"text\"\n  ],\n  \"author\": {\n    \"id\": {{sobId}}\n  },\n  \"tools\": [\n    \"word_count\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt"
+          }
+        },
+        {
+          "name": "POST /prompt without title is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"title and template are required\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"title and template are required\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Translates a text\",\n  \"template\": \"Translate into Catalan: <text>\",\n  \"tags\": [\n    \"language\",\n    \"text\"\n  ],\n  \"author\": {\n    \"id\": {{sobId}}\n  },\n  \"tools\": [\n    {\n      \"id\": {{wordCountId}}\n    },\n    {\n      \"id\": {{newToolId}}\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt"
+          }
+        },
+        {
+          "name": "POST /prompt with a blank template is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"title and template are required\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"title and template are required\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Translate to Catalan\",\n  \"description\": \"Translates a text\",\n  \"template\": \" \",\n  \"tags\": [\n    \"language\",\n    \"text\"\n  ],\n  \"author\": {\n    \"id\": {{sobId}}\n  },\n  \"tools\": [\n    {\n      \"id\": {{wordCountId}}\n    },\n    {\n      \"id\": {{newToolId}}\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt"
+          }
+        },
+        {
+          "name": "POST /prompt without author is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"author does not exist\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"author does not exist\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Translate to Catalan\",\n  \"description\": \"Translates a text\",\n  \"template\": \"Translate into Catalan: <text>\",\n  \"tags\": [\n    \"language\",\n    \"text\"\n  ],\n  \"tools\": [\n    {\n      \"id\": {{wordCountId}}\n    },\n    {\n      \"id\": {{newToolId}}\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt"
+          }
+        },
+        {
+          "name": "POST /prompt with an unknown author is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"author does not exist\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"author does not exist\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Translate to Catalan\",\n  \"description\": \"Translates a text\",\n  \"template\": \"Translate into Catalan: <text>\",\n  \"tags\": [\n    \"language\",\n    \"text\"\n  ],\n  \"author\": {\n    \"id\": 987654321\n  },\n  \"tools\": [\n    {\n      \"id\": {{wordCountId}}\n    },\n    {\n      \"id\": {{newToolId}}\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt"
+          }
+        },
+        {
+          "name": "POST /prompt with an unknown tool is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"some tool does not exist\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"some tool does not exist\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Translate to Catalan\",\n  \"description\": \"Translates a text\",\n  \"template\": \"Translate into Catalan: <text>\",\n  \"tags\": [\n    \"language\",\n    \"text\"\n  ],\n  \"author\": {\n    \"id\": {{sobId}}\n  },\n  \"tools\": [\n    {\n      \"id\": {{wordCountId}}\n    },\n    {\n      \"id\": 987654321\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt"
+          }
+        },
+        {
+          "name": "POST /prompt with a tool without id is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"some tool does not exist\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"some tool does not exist\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Translate to Catalan\",\n  \"description\": \"Translates a text\",\n  \"template\": \"Translate into Catalan: <text>\",\n  \"tags\": [\n    \"language\",\n    \"text\"\n  ],\n  \"author\": {\n    \"id\": {{sobId}}\n  },\n  \"tools\": [\n    {\n      \"name\": \"word_count\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt"
+          }
+        },
+        {
+          "name": "POST /prompt creates a public prompt with tools",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"body is exactly {id}\", () => pm.expect(keys(body)).to.eql([\"id\"]));",
+                  "pm.test(\"client id is ignored\", () => pm.expect(body.id).to.be.a(\"number\").and.to.not.equal(555));",
+                  "pm.test(\"Location points to the new prompt\", () => pm.expect(pm.response.headers.get(\"Location\")).to.equal(need(\"baseUrl\") + \"/prompt/\" + body.id));",
+                  "pm.collectionVariables.set(\"newPromptId\", body.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Translate to Catalan\",\n  \"description\": \"Translates a text\",\n  \"template\": \"Translate into Catalan: <text>\",\n  \"tags\": [\n    \"language\",\n    \"text\"\n  ],\n  \"author\": {\n    \"id\": {{sobId}}\n  },\n  \"tools\": [\n    {\n      \"id\": {{wordCountId}}\n    },\n    {\n      \"id\": {{newToolId}}\n    }\n  ],\n  \"id\": 555\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt"
+          }
+        },
+        {
+          "name": "GET /prompt/{new} shows the stored values",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"complete prompt without tools\", () => pm.expect(keys(p)).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"private\",\"tags\",\"template\",\"title\"]));",
+                  "pm.test(\"stored values\", () => pm.expect(p).to.deep.include({ id: Number(need(\"newPromptId\")), title: \"Translate to Catalan\", description: \"Translates a text\", template: \"Translate into Catalan: <text>\", private: false }));",
+                  "pm.test(\"tags stored\", () => pm.expect([...p.tags].sort()).to.eql([\"language\", \"text\"]));",
+                  "pm.test(\"author stored\", () => pm.expect(p.author.id).to.equal(Number(need(\"sobId\"))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt/{{newPromptId}}"
+          }
+        },
+        {
+          "name": "GET /prompt/{new}/tools shows the linked tools",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"exactly the two referenced tools\", () => pm.expect(pm.response.json().map(t => t.id).sort((a, b) => a - b)).to.eql([Number(need(\"wordCountId\")), Number(need(\"newToolId\"))].sort((a, b) => a - b)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt/{{newPromptId}}/tools"
+          }
+        },
+        {
+          "name": "POST /prompt creates a private prompt without tools",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Location points to the new prompt\", () => pm.expect(pm.response.headers.get(\"Location\")).to.equal(need(\"baseUrl\") + \"/prompt/\" + body.id));",
+                  "pm.collectionVariables.set(\"privatePromptId\", body.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Aardvark notes\",\n  \"template\": \"Notes about <topic>\",\n  \"private\": true,\n  \"tags\": [\n    \"notes\"\n  ],\n  \"author\": {\n    \"id\": {{sobId}}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt"
+          }
+        },
+        {
+          "name": "GET /prompt/{new private} without credentials is 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt/{{privatePromptId}}"
+          }
+        },
+        {
+          "name": "GET /prompt/{new private} as alice",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"stored private prompt\", () => pm.expect(pm.response.json()).to.deep.include({ title: \"Aardvark notes\", template: \"Notes about <topic>\", private: true, tags: [\"notes\"] }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{aliceUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{alicePassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/prompt/{{privatePromptId}}"
+          }
+        },
+        {
+          "name": "GET /prompt after creation: 4 prompts by title",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const list = pm.response.json();",
+                  "pm.test(\"rejected POSTs stored nothing; order by title\", () => pm.expect(list.map(p => p.title)).to.eql([\"Aardvark notes\", \"Code review\", \"Summarize text\", \"Translate to Catalan\"]));",
+                  "pm.test(\"private prompts reduced, public complete\", () => { pm.expect(keys(list[0])).to.eql([\"author\",\"creationDate\",\"id\",\"private\",\"title\"]); pm.expect(keys(list[1])).to.eql([\"author\",\"creationDate\",\"id\",\"private\",\"title\"]); pm.expect(keys(list[2])).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"private\",\"tags\",\"template\",\"title\"]); pm.expect(keys(list[3])).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"private\",\"tags\",\"template\",\"title\"]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt"
+          }
+        },
+        {
+          "name": "GET /prompt?tag=text after creation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"both prompts tagged text\", () => pm.expect(pm.response.json().map(p => p.title)).to.eql([\"Summarize text\", \"Translate to Catalan\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt?tag=text"
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Prompts - PUT tools",
+      "description": "",
+      "item": [
+        {
+          "name": "PUT /prompt/{id}/tools without credentials is 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[{{wordCountId}}]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt/{{privatePromptId}}/tools"
+          }
+        },
+        {
+          "name": "PUT /prompt/{id}/tools with a wrong password is 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Basic c29iOndyb25nLXBhc3N3b3Jk"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[{{wordCountId}}]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt/{{privatePromptId}}/tools"
+          }
+        },
+        {
+          "name": "PUT /prompt/{unknown}/tools is 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[{{wordCountId}}]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt/987654321/tools"
+          }
+        },
+        {
+          "name": "PUT /prompt/{id}/tools with an unknown tool is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"some tool does not exist\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"some tool does not exist\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[{{wordCountId}}, 987654321]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt/{{privatePromptId}}/tools"
+          }
+        },
+        {
+          "name": "PUT /prompt/{id}/tools with a null body is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"some tool does not exist\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"some tool does not exist\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "null",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt/{{privatePromptId}}/tools"
+          }
+        },
+        {
+          "name": "PUT /prompt/{id}/tools with malformed JSON is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"malformed JSON body\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"malformed JSON body\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[1, ",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt/{{privatePromptId}}/tools"
+          }
+        },
+        {
+          "name": "PUT /prompt/{id}/tools with non-numeric ids is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"invalid JSON body\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"invalid JSON body\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[\"abc\"]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt/{{privatePromptId}}/tools"
+          }
+        },
+        {
+          "name": "GET /prompt/{id}/tools: rejected PUTs changed nothing (204)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"body is empty\", () => pm.expect(pm.response.text()).to.equal(\"\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/prompt/{{privatePromptId}}/tools"
+          }
+        },
+        {
+          "name": "PUT /prompt/{id}/tools links two tools",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"body is empty\", () => pm.expect(pm.response.text()).to.equal(\"\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[{{toUpperId}}, {{reverseTextId}}]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt/{{privatePromptId}}/tools"
+          }
+        },
+        {
+          "name": "GET /prompt/{id}/tools shows exactly the new links",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"linked tools\", () => pm.expect(pm.response.json().map(t => t.id).sort((a, b) => a - b)).to.eql([need(\"toUpperId\"), need(\"reverseTextId\")].map(Number).sort((a, b) => a - b)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/prompt/{{privatePromptId}}/tools"
+          }
+        },
+        {
+          "name": "GET /prompt/{private}/tools anonymously is still 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"no JSON payload\", () => pm.expect(ct()).to.not.match(/application\\/json/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt/{{privatePromptId}}/tools"
+          }
+        },
+        {
+          "name": "PUT /prompt/{id}/tools replaces the set (not appends)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"body is empty\", () => pm.expect(pm.response.text()).to.equal(\"\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[{{newToolId}}]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt/{{privatePromptId}}/tools"
+          }
+        },
+        {
+          "name": "GET /prompt/{id}/tools after replacement",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"linked tools\", () => pm.expect(pm.response.json().map(t => t.id).sort((a, b) => a - b)).to.eql([need(\"newToolId\")].map(Number).sort((a, b) => a - b)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/prompt/{{privatePromptId}}/tools"
+          }
+        },
+        {
+          "name": "PUT /prompt/{id}/tools with [] unlinks everything",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"body is empty\", () => pm.expect(pm.response.text()).to.equal(\"\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt/{{privatePromptId}}/tools"
+          }
+        },
+        {
+          "name": "GET /prompt/{id}/tools after [] is 204",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"body is empty\", () => pm.expect(pm.response.text()).to.equal(\"\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/prompt/{{privatePromptId}}/tools"
+          }
+        },
+        {
+          "name": "PUT /prompt/{public}/tools links alice's private tool",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"body is empty\", () => pm.expect(pm.response.text()).to.equal(\"\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[{{alicePrivateToolId}}]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt/{{summarizeId}}/tools"
+          }
+        },
+        {
+          "name": "GET /prompt/{public}/tools anonymously reduces the private tool",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const list = pm.response.json();",
+                  "pm.test(\"only the newly linked tool\", () => pm.expect(list.map(t => t.id)).to.eql([Number(need(\"alicePrivateToolId\"))]));",
+                  "pm.test(\"reduced\", () => pm.expect(keys(list[0])).to.eql([\"author\",\"id\",\"language\",\"name\",\"private\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt/{{summarizeId}}/tools"
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Customers - HATEOAS after creation",
+      "description": "",
+      "item": [
+        {
+          "name": "GET /customer/{sob}: links follow the newest prompt and tool",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const c = pm.response.json();",
+                  "pm.test(\"exactly id, name, email, username, _links\", () => pm.expect(keys(c)).to.eql([\"_links\",\"email\",\"id\",\"name\",\"username\"]));",
+                  "pm.test(\"identity\", () => pm.expect(c).to.include({ id: Number(need(\"sobId\")), username: need(\"sobUser\") }));",
+                  "pm.test(\"HATEOAS links\", () => pm.expect(c._links).to.eql({ \"last-prompt-added\": { href: \"/prompt/\" + need(\"privatePromptId\") }, \"last-tool-added\": { href: \"/tool/\" + need(\"newToolId\") } }));",
+                  "pm.test(\"no password\", () => pm.expect(pm.response.text()).to.not.match(/password/i));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/customer/{{sobId}}"
+          }
+        },
+        {
+          "name": "GET /customer/{alice}: link follows alice's newest tool",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const c = pm.response.json();",
+                  "pm.test(\"exactly id, name, email, username, _links\", () => pm.expect(keys(c)).to.eql([\"_links\",\"email\",\"id\",\"name\",\"username\"]));",
+                  "pm.test(\"identity\", () => pm.expect(c).to.include({ id: Number(need(\"aliceId\")), username: need(\"aliceUser\") }));",
+                  "pm.test(\"HATEOAS links\", () => pm.expect(c._links).to.eql({ \"last-tool-added\": { href: \"/tool/\" + need(\"alicePrivateToolId\") } }));",
+                  "pm.test(\"no password\", () => pm.expect(pm.response.text()).to.not.match(/password/i));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/customer/{{aliceId}}"
+          }
+        },
+        {
+          "name": "GET /customer: creating resources added no customers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"still exactly 2 customers\", () => pm.expect(pm.response.json().map(c => c.username).sort()).to.eql([need(\"aliceUser\"), need(\"sobUser\")].sort()));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/customer"
+          }
+        }
+      ]
+    }
+  ],
+  "variable": []
+}
