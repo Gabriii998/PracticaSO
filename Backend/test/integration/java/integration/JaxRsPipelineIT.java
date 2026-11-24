@@ -103,6 +103,28 @@ class JaxRsPipelineIT extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("\"private\": \"yes\" (or \"true\") -> 400 invalid JSON body instead of a public resource")
+    void nonBooleanPrivateFlagIsRejected() throws SQLException {
+        String sobAuth = TestSupport.basic("sob", "sob");
+        assertJsonError(call("POST", "tool", sobAuth,
+                "{\"name\":\"n\",\"code\":\"x\",\"private\":\"yes\",\"author\":{\"id\":" + sob + "}}"), "invalid JSON body");
+        assertJsonError(call("POST", "prompt", sobAuth,
+                "{\"title\":\"t\",\"template\":\"x\",\"private\":\"true\",\"author\":{\"id\":" + sob + "}}"), "invalid JSON body");
+        assertEquals(1L, count("SELECT COUNT(*) FROM TOOL"));
+        assertEquals(1L, count("SELECT COUNT(*) FROM PROMPT"));
+    }
+
+    @Test
+    @DisplayName("\"private\": true is stored as private (ISPRIVATE = 1)")
+    void booleanPrivateFlagIsStored() throws SQLException {
+        InProcessJersey.Reply reply = call("POST", "tool", TestSupport.basic("sob", "sob"),
+                "{\"name\":\"n\",\"code\":\"x\",\"private\":true,\"author\":{\"id\":" + sob + "}}");
+        assertEquals(201, reply.status);
+        long id = object(reply.body).getJsonNumber("id").longValue();
+        assertEquals(1, ((Number) row("SELECT ISPRIVATE FROM TOOL WHERE ID = ?", id).get(0)).intValue());
+    }
+
+    @Test
     @DisplayName("the @Secured filter runs before the body is read: no credentials -> 401 even for bad JSON")
     void authenticationBeforeBody() {
         assertEquals(401, call("POST", "tool", null, "{\"name\": ").status);

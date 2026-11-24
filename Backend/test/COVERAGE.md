@@ -59,10 +59,10 @@ Latest results (2026-11-24):
 
 | Report | Tests | Line | Branch | Method | Classes |
 |---|---|---|---|---|---|
-| Unit | 109 | 100% (327/327) | 100% (128/128) | 100% (102/102) | 11/11 |
-| Integration | 41 | 89.9% (294/327) | 84.4% (108/128) | 85.3% (87/102) | 10/11 |
-| Combined | 150 | 100% | 100% | 100% | 11/11 |
-| Postman | 90 requests | 292/292 assertions | | | |
+| Unit | 112 | 100% (334/334) | 100% (132/132) | 100% (104/104) | 12/12 |
+| Integration | 43 | 89.8% (300/334) | 84.1% (111/132) | 85.6% (89/104) | 11/12 |
+| Combined | 155 | 100% | 100% | 100% | 12/12 |
+| Postman | 93 requests | 301/301 assertions | | | |
 
 The Postman batch was run twice in a row with the same result, which shows
 the reset between runs works.
@@ -71,7 +71,7 @@ the reset between runs works.
 
 JaCoCo measures branches, not paths. These are the paths selected in each
 decision flow. Each one has at least one explicit test (U = unit,
-I = integration, P = Postman folder). All 58 selected paths are covered.
+I = integration, P = Postman folder). All 60 selected paths are covered.
 
 **`AbstractFacade.isAuthenticated`**
 1. no header -> false, no query (U)
@@ -131,6 +131,10 @@ I = integration, P = Postman folder). All 58 selected paths are covered.
 3. binding error -> 400 `invalid JSON body` (U, I, P)
 4. any other `ProcessingException` -> logged, 500 (U)
 
+**`StrictBooleanDeserializer` (`private` on prompts and tools)**
+1. JSON `true` / `false` -> stored as given (U, I, P)
+2. string (`"yes"`, `"true"`), number, `null`, object or array -> 400 `invalid JSON body`, nothing stored (U, I, P 05/06)
+
 ## Mutation check
 
 Each mutant below was applied alone, both Java suites were run, and the
@@ -153,12 +157,11 @@ code was restored (`9/9 killed`):
 | Defect | Status |
 |---|---|
 | Malformed JSON or wrong value types in a request body gave a container 500 HTML page (Jersey's JSON-B reader wraps the error in `ProcessingException`) | Fixed: `JsonBodyErrorMapper` -> 400 `{"error": ...}`; guarded by `JaxRsPipelineIT` and Postman |
+| JSON-B (Yasson) turned any string in `"private"` (for example `"yes"`) into `false`, silently creating a public resource | Fixed: `StrictBooleanDeserializer` on `setPrivate` accepts only `true`/`false`; other values -> 400 `invalid JSON body` |
 | `run-backend.bat` did not start Derby when run non-interactively (nested quotes, `timeout` needs a console) and opened a browser that could load `install.jsp` | Fixed in the script; `SOB_NO_BROWSER=1` also passes `-Ddisplay.browser=false` to Ant |
 
 ## Known limitations (not certified by any test)
 
-- JSON-B (Yasson) coerces a non-boolean string such as `"private": "yes"`
-  to `false` instead of rejecting it. No test expects either behavior.
 - `Prompt.template` longer than 255 characters fails when stored (team
   decision, see `project.md`); there is no contract for that response yet.
 - The author of a new prompt or tool is not checked against the

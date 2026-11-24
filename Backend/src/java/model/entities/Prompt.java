@@ -4,6 +4,7 @@ import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
 import jakarta.json.bind.annotation.JsonbTransient;
+import jakarta.json.bind.annotation.JsonbTypeDeserializer;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -87,6 +88,8 @@ public class Prompt implements Serializable {
         return isPrivate;
     }
 
+    // Only the JSON literals true/false are accepted (see StrictBooleanDeserializer).
+    @JsonbTypeDeserializer(StrictBooleanDeserializer.class)
     public void setPrivate(boolean isPrivate) {
         this.isPrivate = isPrivate;
     }

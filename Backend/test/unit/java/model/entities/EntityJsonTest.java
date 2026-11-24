@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import authn.Credentials;
@@ -11,6 +12,7 @@ import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.bind.Jsonb;
 import jakarta.json.bind.JsonbBuilder;
+import jakarta.json.bind.JsonbException;
 import java.io.StringReader;
 import java.util.Date;
 import java.util.List;
@@ -210,6 +212,34 @@ class EntityJsonTest {
 
         Tool read = jsonb.fromJson("{\"name\":\"n\",\"prompts\":[{\"id\":1}]}", Tool.class);
         assertNull(read.getPrompts());
+    }
+
+    @Test
+    @DisplayName("'private' accepts the JSON literals true and false on prompts and tools")
+    void privateAcceptsJsonBooleans() {
+        assertTrue(jsonb.fromJson("{\"private\":true}", Prompt.class).isPrivate());
+        assertFalse(jsonb.fromJson("{\"private\":false}", Prompt.class).isPrivate());
+        assertTrue(jsonb.fromJson("{\"private\":true}", Tool.class).isPrivate());
+        assertFalse(jsonb.fromJson("{\"private\":false}", Tool.class).isPrivate());
+        assertFalse(jsonb.fromJson("{\"title\":\"no flag\"}", Prompt.class).isPrivate(), "absent means public");
+    }
+
+    @Test
+    @DisplayName("'private' rejects strings, numbers and null instead of coercing them to false")
+    void privateRejectsNonBooleans() {
+        for (String value : new String[]{"\"yes\"", "\"true\"", "\"false\"", "\"\"", "1", "0", "null", "{}", "[]"}) {
+            String json = "{\"private\":" + value + "}";
+            assertThrows(JsonbException.class, () -> jsonb.fromJson(json, Prompt.class), "Prompt " + json);
+            assertThrows(JsonbException.class, () -> jsonb.fromJson(json, Tool.class), "Tool " + json);
+        }
+    }
+
+    @Test
+    @DisplayName("the strict deserializer does not change how 'private' is written")
+    void privateSerializationUnchanged() {
+        Tool t = new Tool();
+        t.setPrivate(true);
+        assertTrue(toJson(t).getBoolean("private"));
     }
 
     @Test

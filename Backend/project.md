@@ -45,7 +45,7 @@ Derby
 
 | Path | Contents |
 |---|---|
-| `src/java/model/entities/` | `Customer`, `Prompt`, `Tool` |
+| `src/java/model/entities/` | `Customer`, `Prompt`, `Tool`, `StrictBooleanDeserializer` (strict JSON for `private`) |
 | `src/java/service/` | `RESTapp` (base path), `AbstractFacade`, `PromptFacadeREST`, `ToolFacadeREST`, `CustomerFacadeREST`, `JsonBodyErrorMapper` (400 for unreadable JSON bodies) |
 | `src/java/authn/` | `Secured`, `RESTRequestFilter`, `Credentials` (teacher-provided code) |
 | `src/conf/persistence.xml` | `drop-and-create` schema: every deployment deletes the data |
@@ -111,6 +111,8 @@ Contract rules:
 - **400 errors**: body `{"error": "message"}`. This includes request bodies that
   are not valid JSON (`"malformed JSON body"`) or whose values cannot be bound
   to the expected type (`"invalid JSON body"`), mapped by `JsonBodyErrorMapper`.
+  `private` only accepts the JSON literals `true`/`false`; a string such as
+  `"yes"` or a number is rejected (`StrictBooleanDeserializer`).
 - **Authentication on `@Secured` routes**: no credentials or an unknown user
   gives `401`; a known user with a wrong password gives `403` (team decision,
   kept from the teacher's filter); credentials that cannot be split into

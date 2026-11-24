@@ -1467,6 +1467,59 @@
           }
         },
         {
+          "name": "POST /tool with \"private\": \"yes\" is 400 (not coerced to false)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"invalid JSON body\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"invalid JSON body\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"slugify\",\n  \"description\": \"Turns a title into a slug\",\n  \"code\": \"def slugify(s):\\n    return s.lower().replace(' ', '-')\",\n  \"version\": \"0.3\",\n  \"author\": {\n    \"id\": {{sobId}}\n  },\n  \"private\": \"yes\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tool"
+          }
+        },
+        {
           "name": "POST /tool without name is 400",
           "event": [
             {
@@ -2065,6 +2118,112 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"title\": \"Translate to Catalan\",\n  \"description\": \"Translates a text\",\n  \"template\": \"Translate into Catalan: <text>\",\n  \"tags\": [\n    \"language\",\n    \"text\"\n  ],\n  \"author\": {\n    \"id\": {{sobId}}\n  },\n  \"tools\": [\n    \"word_count\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt"
+          }
+        },
+        {
+          "name": "POST /prompt with \"private\": \"true\" (a string) is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"invalid JSON body\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"invalid JSON body\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Translate to Catalan\",\n  \"description\": \"Translates a text\",\n  \"template\": \"Translate into Catalan: <text>\",\n  \"tags\": [\n    \"language\",\n    \"text\"\n  ],\n  \"author\": {\n    \"id\": {{sobId}}\n  },\n  \"tools\": [\n    {\n      \"id\": {{wordCountId}}\n    },\n    {\n      \"id\": {{newToolId}}\n    }\n  ],\n  \"private\": \"true\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt"
+          }
+        },
+        {
+          "name": "POST /prompt with \"private\": 1 is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"invalid JSON body\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"invalid JSON body\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Translate to Catalan\",\n  \"description\": \"Translates a text\",\n  \"template\": \"Translate into Catalan: <text>\",\n  \"tags\": [\n    \"language\",\n    \"text\"\n  ],\n  \"author\": {\n    \"id\": {{sobId}}\n  },\n  \"tools\": [\n    {\n      \"id\": {{wordCountId}}\n    },\n    {\n      \"id\": {{newToolId}}\n    }\n  ],\n  \"private\": 1\n}",
               "options": {
                 "raw": {
                   "language": "json"
