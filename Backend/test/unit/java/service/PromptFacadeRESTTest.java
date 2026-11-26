@@ -199,6 +199,7 @@ class PromptFacadeRESTTest {
             em.put(Prompt.class, 11L, prompt(11L, "Private", true));
             Response r = facade.find(11L, null);
             assertEquals(401, r.getStatus());
+            assertEquals("Basic realm=\"Homework1\"", r.getHeaderString("WWW-Authenticate"));
             assertFalse(r.hasEntity());
         }
 

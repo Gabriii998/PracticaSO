@@ -5,12 +5,12 @@ import java.util.Date;
 import java.util.List;
 import jakarta.json.bind.annotation.JsonbTransient;
 import jakarta.json.bind.annotation.JsonbTypeDeserializer;
+import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.Lob;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
@@ -34,6 +34,8 @@ public class Prompt implements Serializable {
     private String title;
     private String description;
 
+    // Prompt templates are long; the default VARCHAR(255) would reject them.
+    @Column(length = 4000)
     private String template;
 
     private boolean isPrivate;

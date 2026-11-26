@@ -1,5 +1,6 @@
 package service;
 
+import authn.RESTRequestFilter;
 import authn.Secured;
 import java.util.Date;
 import java.util.List;
@@ -74,7 +75,7 @@ public class ToolFacadeREST extends AbstractFacade<Tool> {
             return Response.status(Status.NOT_FOUND).build();
         }
         if (tool.isPrivate() && !isAuthenticated(authorization)) {
-            return Response.status(Status.UNAUTHORIZED).build();
+            return RESTRequestFilter.unauthorized();
         }
         return Response.ok(tool).build();
     }

@@ -234,6 +234,17 @@ class PromptIT extends IntegrationTestBase {
         }
 
         @Test
+        @DisplayName("a template of 3000 characters (far beyond the old 255) is stored whole")
+        void longTemplateIsStored() throws SQLException {
+            String template = "x".repeat(3000);
+            Prompt p = body("{\"title\":\"Long\",\"template\":\"" + template + "\",\"author\":{\"id\":" + sob + "}}");
+            Response r = request(em -> prompts(em).createPrompt(p, TestSupport.uriInfo(BASE)));
+            assertEquals(201, r.getStatus());
+            long id = (Long) ((Map<?, ?>) r.getEntity()).get("id");
+            assertEquals(template, row("SELECT TEMPLATE FROM PROMPT WHERE ID = ?", id).get(0));
+        }
+
+        @Test
         void invalidReferencesStoreNothing() throws SQLException {
             Prompt unknownTool = body("{\"title\":\"T\",\"template\":\"X\",\"author\":{\"id\":" + sob + "},"
                     + "\"tools\":[{\"id\":" + publicTool + "},{\"id\":" + (privateTool + 500) + "}]}");

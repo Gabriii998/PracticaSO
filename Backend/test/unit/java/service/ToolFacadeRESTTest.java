@@ -149,7 +149,9 @@ class ToolFacadeRESTTest {
         @Test
         void privateToolWithoutCredentialsIs401() {
             em.put(Tool.class, 2L, tool(2L, "hidden", true));
-            assertEquals(401, facade.find(2L, null).getStatus());
+            Response r = facade.find(2L, null);
+            assertEquals(401, r.getStatus());
+            assertEquals("Basic realm=\"Homework1\"", r.getHeaderString("WWW-Authenticate"));
         }
 
         @Test

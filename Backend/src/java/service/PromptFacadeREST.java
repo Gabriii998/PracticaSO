@@ -1,5 +1,6 @@
 package service;
 
+import authn.RESTRequestFilter;
 import authn.Secured;
 import java.util.ArrayList;
 import java.util.Date;
@@ -80,7 +81,7 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
             return Response.status(Status.NOT_FOUND).build();
         }
         if (prompt.isPrivate() && !isAuthenticated(authorization)) {
-            return Response.status(Status.UNAUTHORIZED).build();
+            return RESTRequestFilter.unauthorized();
         }
         return Response.ok(prompt).build();
     }
@@ -130,7 +131,7 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
         }
         boolean authenticated = isAuthenticated(authorization);
         if (prompt.isPrivate() && !authenticated) {
-            return Response.status(Status.UNAUTHORIZED).build();
+            return RESTRequestFilter.unauthorized();
         }
         if (prompt.getTools().isEmpty()) {
             return Response.noContent().build();

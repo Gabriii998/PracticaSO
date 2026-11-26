@@ -118,6 +118,10 @@ Contract rules:
   kept from the teacher's filter); credentials that cannot be split into
   `user:password` give `400`. Conditional authentication on private resources
   answers `401` in every failing case.
+- **Every `401` carries `WWW-Authenticate: Basic realm="Homework1"`** (built by
+  `RESTRequestFilter.unauthorized()`; never write `Response.status(401)` by
+  hand). Without it a browser shows the error instead of the login dialog. The
+  `403` for a wrong password does not carry it.
 - **HATEOAS**: `"_links": {"last-prompt-added": {"href": "/prompt/3"},
   "last-tool-added": {"href": "/tool/3"}}`; omit a link that does not exist.
 

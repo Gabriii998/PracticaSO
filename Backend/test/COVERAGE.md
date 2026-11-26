@@ -162,8 +162,8 @@ code was restored (`9/9 killed`):
 
 ## Known limitations (not certified by any test)
 
-- `Prompt.template` longer than 255 characters fails when stored (team
-  decision, see `project.md`); there is no contract for that response yet.
+- `Prompt.template` longer than 4000 characters fails when stored (see
+  `project.md`); there is no contract for that response yet.
 - The author of a new prompt or tool is not checked against the
   authenticated user (pending decision in `project.md`).
 - When `run-backend.bat` starts Derby itself, Derby inherits the console, so

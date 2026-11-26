@@ -98,6 +98,7 @@ class RESTRequestFilterTest {
     void missingHeaderIs401() throws Exception {
         runFilter();
         assertEquals(401, aborted.getStatus());
+        assertEquals("Basic realm=\"Homework1\"", aborted.getHeaderString(HttpHeaders.WWW_AUTHENTICATE));
         assertTrue(em.queries().isEmpty());
     }
 
@@ -106,6 +107,7 @@ class RESTRequestFilterTest {
         headers.put(HttpHeaders.AUTHORIZATION, List.of());
         runFilter();
         assertEquals(401, aborted.getStatus());
+        assertEquals("Basic realm=\"Homework1\"", aborted.getHeaderString(HttpHeaders.WWW_AUTHENTICATE));
     }
 
     @Test
@@ -131,6 +133,7 @@ class RESTRequestFilterTest {
         authorization(TestSupport.basic("mallory", "sob"));
         runFilter();
         assertEquals(401, aborted.getStatus());
+        assertEquals("Basic realm=\"Homework1\"", aborted.getHeaderString(HttpHeaders.WWW_AUTHENTICATE));
         assertEquals(Map.of("username", "mallory"), em.onlyQuery().params);
     }
 
@@ -139,5 +142,6 @@ class RESTRequestFilterTest {
         authorization(TestSupport.basic("sob", "nope"));
         runFilter();
         assertEquals(403, aborted.getStatus());
+        assertNull(aborted.getHeaderString(HttpHeaders.WWW_AUTHENTICATE));
     }
 }
