@@ -5,6 +5,9 @@
  */
 package service;
 
+import authn.Credentials;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
 import jakarta.persistence.EntityManager;
 
@@ -21,6 +24,41 @@ public abstract class AbstractFacade<T> {
     }
 
     protected abstract EntityManager getEntityManager();
+
+    /**
+     * Checks an HTTP Basic "Authorization" header without rejecting the
+     * request. Used by endpoints that are public unless the resource is
+     * private (those cannot use @Secured, which always demands credentials).
+     */
+    protected boolean isAuthenticated(String authorization) {
+        return authenticatedUsername(authorization) != null;
+    }
+
+    /**
+     * Username behind a valid HTTP Basic "Authorization" header, or null when
+     * the header is missing, malformed or the credentials are wrong. POST
+     * methods use it to compare the authenticated user with the body author.
+     */
+    protected String authenticatedUsername(String authorization) {
+        if (authorization == null || !authorization.startsWith("Basic ")) {
+            return null;
+        }
+        String[] userPass;
+        try {
+            byte[] decoded = Base64.getDecoder().decode(authorization.substring(6).trim());
+            userPass = new String(decoded, StandardCharsets.UTF_8).split(":", 2);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        if (userPass.length != 2) {
+            return null;
+        }
+        List<Credentials> found = getEntityManager()
+                .createNamedQuery("Credentials.findUser", Credentials.class)
+                .setParameter("username", userPass[0])
+                .getResultList();
+        return !found.isEmpty() && found.get(0).getPassword().equals(userPass[1]) ? userPass[0] : null;
+    }
 
     public void create(T entity) {
         getEntityManager().persist(entity);

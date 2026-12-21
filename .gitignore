@@ -1,0 +1,20 @@
+# NetBeans and Ant generated output
+**/build/
+**/dist/
+**/nbproject/private/
+
+# Local Derby files and logs
+derby.log
+**/derby.log
+
+# Local agent/editor instructions
+.github/
+**/CLAUDE.md
+
+# Local IDE and operating-system files
+.vscode/
+.idea/
+*.iml
+*.swp
+Thumbs.db
+.DS_Store

@@ -35,6 +35,16 @@ public class RESTRequestFilter implements ContainerRequestFilter {
     @PersistenceContext(unitName = "Homework1PU")
     private EntityManager em;
 
+    /**
+     * 401 response for missing or unknown credentials. WWW-Authenticate is
+     * what makes a browser show the username/password dialog (RFC 7235).
+     */
+    public static Response unauthorized() {
+        return Response.status(Response.Status.UNAUTHORIZED)
+                .header(HttpHeaders.WWW_AUTHENTICATE, "Basic realm=\"Homework1\"")
+                .build();
+    }
+
     @Override
     public void filter(ContainerRequestContext requestCtx) throws IOException {
         Method method = resourceInfo.getResourceMethod();
@@ -76,13 +86,13 @@ public class RESTRequestFilter implements ContainerRequestFilter {
                         }
                     } catch(@SuppressWarnings("unused") NoResultException e) {
                         requestCtx.abortWith(
-                            Response.status(Response.Status.UNAUTHORIZED).build()
+                            unauthorized()
                         );
                     }                  
                 }  
                 else {
                    requestCtx.abortWith(
-                        Response.status(Response.Status.UNAUTHORIZED).build()
+                        unauthorized()
                     );
                 }
             }

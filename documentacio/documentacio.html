@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Documentación - Práctica 1 SOB: Backend REST</title>
+<style>
+  @page { size: A4; margin: 22mm 18mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; color: #111; }
+  h1 { font-size: 22pt; margin: 0 0 4pt; }
+  h2 { font-size: 15pt; border-bottom: 1.5px solid #444; padding-bottom: 2pt; margin-top: 22pt; break-after: avoid; }
+  h3 { font-size: 12pt; margin-top: 14pt; break-after: avoid; }
+  code, pre { font-family: Consolas, "Courier New", monospace; font-size: 9pt; }
+  pre { background: #f3f3f3; border: 1px solid #ddd; padding: 6pt 8pt; white-space: pre-wrap; break-inside: avoid; }
+  table { border-collapse: collapse; width: 100%; margin: 6pt 0; break-inside: avoid; }
+  th, td { border: 1px solid #999; padding: 3pt 6pt; vertical-align: top; text-align: left; }
+  th { background: #e8e8e8; }
+  .cover { margin-bottom: 18pt; }
+  .meta td { border: none; padding: 1pt 8pt 1pt 0; }
+  .todo { background: #fff3b0; padding: 0 3pt; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+<h1>Práctica 1: Backend REST de prompts y herramientas</h1>
+<p>Sistemes Oberts (SOB) · Grado en Ingeniería Informática · Curso 2026-27</p>
+<table class="meta">
+<tr><td><b>Grupo de prácticas</b></td><td><span class="todo">NN</span></td></tr>
+<tr><td><b>Autores</b></td><td><span class="todo">Gabriel Ruiz Prieto, nombre y apellidos del compañero/a</span></td></tr>
+<tr><td><b>Usuario de prueba</b></td><td><code>sob</code> / <code>sob</code></td></tr>
+</table>
+</div>
+
+<h2>1. Introducción</h2>
+<p>Esta práctica implementa el servidor RESTful de un repositorio centralizado de <b>prompts</b> (plantillas reutilizables para un modelo de lenguaje) y <b>herramientas</b> (programas Python reutilizables), propiedad de <b>usuarios</b> registrados. El servidor solo registra, consulta y relaciona estos recursos: no ejecuta ni los prompts ni el código de las herramientas.</p>
+<p>Los objetivos cubiertos son los del enunciado: tres recursos (<code>prompt</code>, <code>tool</code>, <code>customer</code>) servidos en JSON bajo una API versionada (<code>/rest/api/v1</code>), modelo de datos con JPA, recursos públicos y privados, autenticación HTTP Basic mediante la anotación <code>@Secured</code>, códigos HTTP adecuados, enlaces HATEOAS en el usuario, un cliente REST (colección de Postman) y un juego de pruebas.</p>
+<p>Tecnologías: JDK 17, GlassFish 6.2.1 (Jakarta EE 9), JAX-RS, JSON-B, JPA (EclipseLink) sobre Java DB (Derby), proyecto web de NetBeans/Ant.</p>
+
+<h2>2. Estructura de la práctica</h2>
+<pre>Backend/
+  src/java/
+    authn/        Secured, RESTRequestFilter, Credentials   (autenticación HTTP Basic)
+    model/entities/
+                  Customer, Prompt, Tool                    (entidades JPA = JSON)
+                  StrictBooleanDeserializer                 (valida el campo "private")
+    service/      RESTapp                                   (ruta base /rest/api/v1)
+                  AbstractFacade                            (CRUD común + isAuthenticated)
+                  PromptFacadeREST, ToolFacadeREST, CustomerFacadeREST
+                  JsonBodyErrorMapper                       (JSON mal formado -> 400)
+  src/conf/persistence.xml                                  (unidad Homework1PU)
+  web/install.jsp                                           (carga de datos iniciales)
+  web/WEB-INF/glassfish-resources.xml                       (pool y datasource Derby)
+  test/
+    unit/  integration/  support/                           (JUnit 5)
+    postman/                                                (colección, entorno y script)
+  run-backend.bat                                           (arranca Derby/GlassFish y despliega)</pre>
+
+<h3>2.1 Entidades JPA</h3>
+<table>
+<tr><th>Entidad</th><th>Atributos</th></tr>
+<tr><td><code>Customer</code></td><td><code>id</code>, <code>name</code>, <code>email</code>, <code>credentials</code> (1-1 con <code>Credentials</code>), <code>prompts</code>, <code>tools</code></td></tr>
+<tr><td><code>Prompt</code></td><td><code>id</code>, <code>title</code>, <code>description</code>, <code>template</code> (hasta 4000 caracteres), <code>isPrivate</code>, <code>tags</code>, <code>creationDate</code>, <code>author</code>, <code>tools</code></td></tr>
+<tr><td><code>Tool</code></td><td><code>id</code>, <code>name</code>, <code>description</code>, <code>language</code>, <code>code</code> (<code>@Lob</code>), <code>version</code>, <code>isPrivate</code>, <code>creationDate</code>, <code>author</code>, <code>prompts</code></td></tr>
+</table>
+
+<table>
+<tr><th>Relación</th><th>Lado propietario (clave foránea)</th><th>Lado inverso</th></tr>
+<tr><td>Customer 1-N Prompt</td><td><code>Prompt.author</code> (<code>@ManyToOne</code>)</td><td><code>Customer.prompts</code> (<code>mappedBy="author"</code>)</td></tr>
+<tr><td>Customer 1-N Tool</td><td><code>Tool.author</code> (<code>@ManyToOne</code>)</td><td><code>Customer.tools</code> (<code>mappedBy="author"</code>)</td></tr>
+<tr><td>Prompt N-M Tool</td><td><code>Prompt.tools</code> (tabla <code>PROMPT_TOOL</code>)</td><td><code>Tool.prompts</code> (<code>mappedBy="tools"</code>)</td></tr>
+</table>
+<p>Todos los identificadores son <code>Long</code>, con <code>GenerationType.SEQUENCE</code> y generadores <code>Customer_Gen</code>, <code>Prompt_Gen</code>, <code>Tool_Gen</code>. <code>install.jsp</code> usa <code>NEXT VALUE FOR &lt;entidad&gt;_GEN</code>, de modo que los INSERT iniciales nunca chocan con los POST posteriores. Las etiquetas son un <code>@ElementCollection</code> (tabla <code>PROMPT_TAGS</code>).</p>
+
+<h3>2.2 API implementada</h3>
+<p>Base: <code>http://localhost:8080/Homework1/rest/api/v1</code></p>
+<table>
+<tr><th>Llamada</th><th>Autenticación</th><th>Respuestas</th></tr>
+<tr><td><code>GET /prompt?author=&amp;tag=</code></td><td>no</td><td>200, ordenado por título</td></tr>
+<tr><td><code>GET /prompt/{id}</code></td><td>solo si es privado</td><td>200, 401, 404</td></tr>
+<tr><td><code>POST /prompt</code></td><td><code>@Secured</code></td><td>201 + <code>Location</code> + <code>{"id":n}</code>, 400</td></tr>
+<tr><td><code>GET /prompt/{id}/tools</code></td><td>solo si es privado</td><td>200, 204 (sin herramientas), 401, 404</td></tr>
+<tr><td><code>PUT /prompt/{id}/tools</code> (cuerpo <code>[1,3]</code>)</td><td><code>@Secured</code></td><td>204, 400, 404</td></tr>
+<tr><td><code>GET /tool?author=&amp;language=</code></td><td>no</td><td>200, ordenado por nombre</td></tr>
+<tr><td><code>GET /tool/{id}</code></td><td>solo si es privada</td><td>200, 401, 404</td></tr>
+<tr><td><code>POST /tool</code></td><td><code>@Secured</code></td><td>201 + <code>Location</code> + <code>{"id":n}</code>, 400</td></tr>
+<tr><td><code>GET /customer</code></td><td>no</td><td>200 (sin contraseña)</td></tr>
+<tr><td><code>GET /customer/{id}</code></td><td>no</td><td>200 con <code>_links</code>, 404</td></tr>
+</table>
+<p>Validaciones del POST de prompt: título no vacío, plantilla presente, autor existente y herramientas existentes. Validaciones del POST de herramienta: nombre no vacío, código presente y autor existente. Un fallo devuelve <code>400</code> con cuerpo <code>{"error": "..."}</code>.</p>
+
+<h2>3. Decisiones de diseño</h2>
+
+<h3>3.1 Una clase por recurso, sin capas adicionales</h3>
+<p>Cada recurso REST es un EJB <code>@Stateless</code> (<code>PromptFacadeREST</code>, <code>ToolFacadeREST</code>, <code>CustomerFacadeREST</code>) con su <code>@Path</code>, que hereda las operaciones comunes de <code>AbstractFacade</code>, siguiendo el patrón del esqueleto (modelo de fachadas REST visto en clase). El <code>EntityManager</code> es el gestionado por el contenedor (<code>@PersistenceContext(unitName="Homework1PU")</code>, transacciones JTA).</p>
+<p>Alternativa considerada: separar capa de servicio y DTO. Se descartó por simplicidad, que el enunciado indica que será lo más valorado. La diferencia entre <i>recurso REST</i> y <i>entidad de dominio</i> se mantiene de forma conceptual: el recurso es lo que expone la URL y su representación JSON (por ejemplo, un prompt privado en un listado muestra solo cuatro campos), y la entidad es la clase JPA. Las anotaciones <code>@JsonbTransient</code> controlan qué parte de la entidad sale al exterior (contraseña, relaciones inversas) y evitan ciclos de serialización.</p>
+
+<h3>3.2 Filtros siempre en la base de datos</h3>
+<p>Los filtros <code>author</code>, <code>tag</code> y <code>language</code> se aplican en una consulta JPQL con parámetros con nombre, nunca filtrando una lista en Java, como exige el enunciado. El parámetro <code>author</code> es el <i>nombre de usuario</i> de las credenciales (<code>?author=sob</code>); por eso el JSON del customer incluye <code>username</code>. Alternativa descartada: filtrar por id numérico, menos legible para quien llama a la API.</p>
+
+<h3>3.3 Recursos públicos y privados</h3>
+<ul>
+<li>En los <b>listados</b>, un recurso privado se devuelve reducido (prompt: <code>id</code>, <code>title</code>, <code>author</code>, <code>creationDate</code>; herramienta: <code>id</code>, <code>name</code>, <code>author</code>, <code>language</code>), tal como indica el enunciado, haya o no usuario autenticado.</li>
+<li>En el <b>detalle</b> (<code>GET /{id}</code>) y en <code>GET /prompt/{id}/tools</code>, un recurso privado exige autenticación. Como <code>@Secured</code> obliga siempre a enviar credenciales, para estos casos se añadió <code>AbstractFacade.isAuthenticated(...)</code>, que valida la cabecera Basic sin rechazar la petición cuando el recurso es público.</li>
+<li>Un prompt sin herramientas asociadas responde <code>204 No Content</code>; uno inexistente, <code>404</code>.</li>
+</ul>
+
+<h3>3.4 Autenticación</h3>
+<p>Se usa HTTP Basic con la infraestructura <code>@Secured</code> + <code>RESTRequestFilter</code> del código base. Las credenciales (<code>Credentials</code>) están separadas del <code>Customer</code>, por lo que la contraseña no puede aparecer en ninguna respuesta. Decisiones de códigos:</p>
+<ul>
+<li>Sin credenciales o usuario desconocido: <code>401</code>, siempre con la cabecera <code>WWW-Authenticate: Basic realm="Homework1"</code>, para que un navegador muestre el diálogo de usuario y contraseña. Todos los 401 salen del método <code>RESTRequestFilter.unauthorized()</code>.</li>
+<li>Usuario conocido con contraseña errónea: <code>403</code> (comportamiento del filtro del código base, que se mantuvo).</li>
+<li>Cabecera ilegible: <code>400</code>.</li>
+</ul>
+<p>Alternativa considerada: API Key o JWT (sugeridos en el enunciado). Se mantuvo HTTP Basic por simplicidad y por ser lo que usan el usuario de prueba y el cliente.</p>
+
+<h3>3.5 JSON y versionado</h3>
+<p>Todas las clases declaran <code>@Consumes</code> y <code>@Produces</code> solo con <code>application/json</code> (JSON-B). El versionado está en <code>@ApplicationPath("rest/api/v1")</code>: una versión futura sería otra ruta base. El POST recibe el autor como <code>"author": {"id": 1}</code> y las herramientas como <code>"tools": [{"id": 1}]</code>; el servidor ignora <code>id</code> y <code>creationDate</code> enviados por el cliente. Si no se indica lenguaje en una herramienta, se guarda <code>python</code>; el diseño admite otros lenguajes (columna <code>LANG</code>, filtro <code>?language=</code>).</p>
+
+<h3>3.6 HATEOAS</h3>
+<p><code>GET /customer/{id}</code> incluye <code>_links</code> con <code>last-prompt-added</code> y <code>last-tool-added</code>. Como los identificadores salen de una secuencia, el último recurso de un autor es el de mayor <code>id</code> (<code>SELECT MAX(id)</code>). Si el usuario no tiene prompts o herramientas, ese enlace se omite.</p>
+
+<h3>3.7 Robustez ante entradas incorrectas</h3>
+<ul>
+<li>Un JSON mal formado o con tipos incorrectos devolvía una página HTML 500 del contenedor; <code>JsonBodyErrorMapper</code> lo convierte en <code>400 {"error": ...}</code>.</li>
+<li>JSON-B convertía cualquier cadena del campo <code>private</code> (por ejemplo <code>"yes"</code>) en <code>false</code>, creando en silencio un recurso público. <code>StrictBooleanDeserializer</code> solo admite <code>true</code> o <code>false</code>.</li>
+<li><code>Prompt.template</code> usa <code>@Column(length = 4000)</code>: con el <code>VARCHAR(255)</code> por defecto una plantilla real no cabía. <code>Tool.code</code> es <code>@Lob</code>.</li>
+<li><code>LANGUAGE</code> es palabra reservada de Derby, por lo que el atributo <code>language</code> se guarda en la columna <code>LANG</code>.</li>
+</ul>
+
+<h3>3.8 Partes opcionales</h3>
+<p>Se han implementado dos ampliaciones: (1) <b>pruebas automáticas con Postman</b>, además de pruebas JUnit; (2) <b>gestión cuidada de códigos y mensajes HTTP</b> (201 con <code>Location</code>, 204, 400 con mensaje, 401 con desafío, 403, 404). No se han implementado XML, <code>PUT /prompt/{id}</code>, <code>PUT/DELETE /tool/{id}</code> ni <code>PUT /customer/{id}</code>.</p>
+
+<h3>3.9 Herramientas y recursos externos</h3>
+<p>NetBeans 18, GlassFish 6.2.1, Java DB, Postman y Postman CLI, JUnit 5 y JaCoCo para pruebas y cobertura. Se ha usado un asistente de IA generativa (Claude Code) como ayuda en la escritura de código, pruebas y esta documentación; el equipo ha revisado el resultado y es responsable de él.</p>
+
+<h2>4. Juegos de prueba</h2>
+<h3>4.1 Postman (extremo a extremo)</h3>
+<p>La colección <code>test/postman/Homework1.postman_collection.json</code> contiene <b>93 peticiones con 301 aserciones</b>, organizadas por recurso, y se ejecuta sobre el WAR desplegado. Cada petición comprueba el código HTTP exacto, el tipo de contenido, las cabeceras necesarias (por ejemplo <code>Location</code>), la forma completa del JSON y los cuerpos de error exactos. Las operaciones de escritura se verifican con un GET posterior independiente. Última ejecución completa: <b>93 peticiones, 0 fallos</b>.</p>
+<p>Casos cubiertos por endpoint: caso correcto; identificador inexistente (404); recurso privado sin credenciales (401); ruta <code>@Secured</code> sin credenciales (401) y con contraseña errónea (403); y cada regla de validación (400): título vacío, plantilla ausente, autor inexistente, herramienta inexistente, JSON mal formado y tipos incorrectos. También filtros con resultado vacío y con resultados, orden alfabético, enlaces HATEOAS que siguen al prompt y la herramienta más recientes, y ausencia de contraseña en las respuestas de <code>customer</code>. La cabecera <code>WWW-Authenticate</code> y la validación del campo <code>private</code> se comprueban en las pruebas unitarias y de integración.</p>
+
+<h3>4.2 JUnit (unitarias e integración)</h3>
+<table>
+<tr><th>Suite</th><th>Qué prueba</th><th>Resultado</th></tr>
+<tr><td>Unitarias (<code>test/unit</code>)</td><td>Cada clase aislada, con <code>EntityManager</code> simulado a mano: texto exacto de las consultas JPQL, parámetros, estados HTTP, JSON, filtro de autenticación</td><td>112 correctas, 0 fallos</td></tr>
+<tr><td>Integración (<code>test/integration</code>)</td><td>Fachadas con EclipseLink real y Derby en memoria, más el runtime Jersey de GlassFish (enrutado, filtro <code>@Secured</code>, JSON-B, mapeador de errores). Los datos se siembran y se leen con JDBC, no con JPA</td><td>44 correctas, 0 fallos</td></tr>
+</table>
+<p>JaCoCo mide la cobertura y el build falla si no se cumplen los umbrales (unitarias: líneas ≥ 90 %, ramas ≥ 80 %; todas las suites juntas: líneas ≥ 90 %, ramas ≥ 80 %). Los umbrales se cumplen. El detalle, las rutas de decisión y los defectos encontrados durante las pruebas están en <code>Backend/test/COVERAGE.md</code>. Defectos hallados y corregidos gracias a las pruebas: el 500 por JSON mal formado, la conversión silenciosa de <code>"private"</code> y el arranque de Derby en <code>run-backend.bat</code>.</p>
+<p>Las pruebas se escribieron contra el contrato del enunciado y con oráculos independientes (valores esperados fijados a mano, no calculados con el código que se prueba). No se ha aplicado TDD estricto ni BDD.</p>
+
+<h2>5. Conclusiones</h2>
+<p>Se ha construido una API REST completa y verificada, con las llamadas obligatorias del enunciado, privacidad de recursos, autenticación y un juego de pruebas automatizado. Los puntos que más trabajo dieron fueron las relaciones JPA (saber qué lado es propietario), la autenticación opcional en recursos públicos que pueden ser privados, y los errores de contenedor (500) que hay que convertir en respuestas 4xx controladas. La principal limitación conocida es que el autor de un nuevo prompt o herramienta se toma del JSON y solo se comprueba que exista, sin exigir que coincida con el usuario autenticado. Como mejora futura quedan las llamadas opcionales de modificación y borrado, y XML como representación alternativa.</p>
+
+<h2>6. Manual de instalación</h2>
+<p><b>Requisitos:</b> JDK 17, NetBeans 18, GlassFish 6.2.1 registrado en NetBeans (<i>Services → Servers → Add Server</i>) y Java DB.</p>
+<ol>
+<li><b>Abrir el proyecto</b> <code>Backend</code> en NetBeans. Si aparecen referencias sin resolver, clic derecho en el proyecto → <i>Resolve Reference Problems</i>, y en <i>Properties → Run</i> elegir el GlassFish registrado.</li>
+<li><b>Crear la base de datos</b> (una sola vez): <i>Services → Databases → Java DB → Start Server</i> y <i>Create Database</i> con nombre <code>homework1</code>, usuario <code>root</code> y contraseña <code>root</code> <span class="todo">(el enunciado pide el nombre sob_grup_NN: ver nota)</span>.</li>
+<li><b>Desplegar:</b> clic derecho → <i>Run</i> (con GlassFish arrancado). Cada despliegue recrea las tablas vacías.</li>
+<li><b>Cargar los datos iniciales:</b> abrir <code>http://localhost:8080/Homework1/install.jsp</code> <b>una sola vez</b> por despliegue. Crea los usuarios <code>sob</code>/<code>sob</code> y <code>alice</code>/<code>alice</code> con su <code>Customer</code>, tres herramientas y dos prompts (algunos privados), con sus etiquetas y relaciones.</li>
+<li><b>Comprobar:</b> abrir <code>http://localhost:8080/Homework1/rest/api/v1/prompt</code> en el navegador; debe listar dos prompts.</li>
+</ol>
+<p>Alternativa por línea de comandos: <code>Backend\run-backend.bat</code> arranca Derby y GlassFish, crea la base de datos y despliega.</p>
+
+<h3>6.1 Cliente REST y pruebas</h3>
+<ol>
+<li><b>Postman:</b> importar <code>Backend/test/postman/Homework1.postman_collection.json</code> y <code>Homework1.local.postman_environment.json</code>, seleccionar el entorno <i>Homework1.local</i> y ejecutar la colección con <i>Run collection</i>. Debe ejecutarse sobre un despliegue recién hecho: la primera petición carga <code>install.jsp</code>, así que no hay que abrirlo a mano antes.</li>
+<li><b>Postman CLI</b> (<code>npm install -g postman-cli</code>): <code>Backend\test\postman\run-postman.bat</code> redespliega y ejecuta toda la colección; termina con código distinto de cero si falla algo.</li>
+<li><b>Pruebas JUnit:</b> con JDK 17, <code>ant -f test/build-tests.xml</code> desde <code>Backend</code>. Si no existe <code>nbproject/private/private.properties</code>, definir antes la variable de entorno <code>GLASSFISH_HOME</code> (carpeta <code>glassfish6</code>). La primera ejecución descarga JUnit y JaCoCo en <code>test/lib</code>.</li>
+</ol>
+<p>Para las llamadas protegidas, enviar la cabecera <code>Authorization: Basic</code> con <code>sob:sob</code>; por ejemplo: <code>curl --user sob:sob http://localhost:8080/Homework1/rest/api/v1/prompt/2</code>.</p>
+
+</body>
+</html>
