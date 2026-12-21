@@ -4,6 +4,7 @@ import authn.RESTRequestFilter;
 import authn.Secured;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -28,6 +29,7 @@ import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.core.UriInfo;
 import model.entities.Customer;
 import model.entities.Prompt;
+import model.entities.Tag;
 import model.entities.Tool;
 
 @Stateless
@@ -43,19 +45,26 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
         super(Prompt.class);
     }
 
-    /** GET /prompt?author=&tag= : all prompts by title, filtered in the database. */
+    /**
+     * GET /prompt?author=&tag= : all prompts by title, filtered in the database.
+     * The tag filter only matches public prompts: a private prompt is listed
+     * without its tags, so matching it would reveal them (see project.md).
+     */
     @GET
     public List<Prompt> list(@QueryParam("author") String author, @QueryParam("tag") String tag) {
         StringBuilder jpql = new StringBuilder("SELECT p FROM Prompt p");
         if (tag != null) {
-            jpql.append(" JOIN p.tags t");
+            jpql.append(" JOIN p.tagEntities t");
         }
         jpql.append(" WHERE 1 = 1");
+        if (tag != null) {
+            jpql.append(" AND p.isPrivate = false");
+        }
         if (author != null) {
             jpql.append(" AND p.author.credentials.username = :author");
         }
         if (tag != null) {
-            jpql.append(" AND t = :tag");
+            jpql.append(" AND t.code = :tag");
         }
         jpql.append(" ORDER BY p.title");
 
@@ -89,7 +98,8 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
     /** POST /prompt : expects author as {"id": n} and tools as [{"id": n}, ...]. */
     @POST
     @Secured
-    public Response createPrompt(Prompt prompt, @Context UriInfo uriInfo) {
+    public Response createPrompt(Prompt prompt, @Context UriInfo uriInfo,
+            @HeaderParam(HttpHeaders.AUTHORIZATION) String authorization) {
         if (prompt == null || isBlank(prompt.getTitle()) || isBlank(prompt.getTemplate())) {
             return badRequest("title and template are required");
         }
@@ -97,6 +107,10 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
                 ? null : em.find(Customer.class, prompt.getAuthor().getId());
         if (author == null) {
             return badRequest("author does not exist");
+        }
+        String username = authenticatedUsername(authorization);
+        if (username == null || !username.equals(author.getUsername())) {
+            return forbiddenAuthor();
         }
         List<Long> toolIds = new ArrayList<>();
         if (prompt.getTools() != null) {
@@ -109,7 +123,13 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
             return badRequest("some tool does not exist");
         }
 
+        List<Tag> tags = findTags(prompt.getTags());
+        if (tags == null) {
+            return badRequest("some tag does not exist");
+        }
+
         prompt.setId(null);
+        prompt.setTagEntities(tags);
         prompt.setCreationDate(new Date());
         prompt.setAuthor(author);
         prompt.setTools(tools);
@@ -142,14 +162,25 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
         return Response.ok(tools).build();
     }
 
-    /** PUT /prompt/{id}/tools : body is the list of tool ids, e.g. [1, 3]. */
+    /**
+     * PUT /prompt/{id}/tools : body is the list of tool ids, e.g. [1, 3].
+     * Only the author may relink a private prompt (403 otherwise).
+     */
     @PUT
     @Secured
     @Path("{id}/tools")
-    public Response setTools(@PathParam("id") Long id, List<Long> toolIds) {
+    public Response setTools(@PathParam("id") Long id, List<Long> toolIds,
+            @HeaderParam(HttpHeaders.AUTHORIZATION) String authorization) {
         Prompt prompt = super.find(id);
         if (prompt == null) {
             return Response.status(Status.NOT_FOUND).build();
+        }
+        if (prompt.isPrivate()) {
+            String username = authenticatedUsername(authorization);
+            if (username == null || !username.equals(prompt.getAuthor().getUsername())) {
+                return Response.status(Status.FORBIDDEN)
+                        .entity(Map.of("error", "only the author can change the tools of a private prompt")).build();
+            }
         }
         List<Tool> tools = toolIds == null ? null : findTools(toolIds);
         if (tools == null) {
@@ -172,6 +203,28 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
         return tools;
     }
 
+    /**
+     * Returns the managed catalog tags for the requested codes (duplicates are
+     * collapsed), or null if any code is blank or not in the catalog.
+     */
+    private List<Tag> findTags(List<String> codes) {
+        List<Tag> tags = new ArrayList<>();
+        if (codes == null) {
+            return tags;
+        }
+        for (String code : new LinkedHashSet<>(codes)) {
+            List<Tag> found = isBlank(code) ? new ArrayList<>() : em
+                    .createQuery("SELECT t FROM Tag t WHERE t.code = :code", Tag.class)
+                    .setParameter("code", code)
+                    .getResultList();
+            if (found.isEmpty()) {
+                return null;
+            }
+            tags.add(found.get(0));
+        }
+        return tags;
+    }
+
     /** What a private prompt shows in listings: id, title, author and creation date. */
     private static Prompt summary(Prompt prompt) {
         Prompt summary = new Prompt();
@@ -185,6 +238,12 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
 
     static boolean isBlank(String value) {
         return value == null || value.trim().isEmpty();
+    }
+
+    /** 403 for POSTs whose body author is not the authenticated user (author impersonation). */
+    static Response forbiddenAuthor() {
+        return Response.status(Status.FORBIDDEN)
+                .entity(Map.of("error", "author does not match the authenticated user")).build();
     }
 
     static Response badRequest(String message) {

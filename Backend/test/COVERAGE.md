@@ -39,7 +39,7 @@ test\postman\run-postman.bat
 - The Postman runner uses `--no-report-events`, so results stay local.
 - The Postman collection is an ordered workflow. It must start on a freshly
   deployed database: its first request loads `install.jsp` and fails if the
-  13 fixture rows cannot be inserted. IDs are never assumed. They are read
+  17 fixture rows cannot be inserted. IDs are never assumed. They are read
   from responses into collection variables.
 
 ## Coverage gates (JaCoCo)
@@ -55,14 +55,14 @@ classes. The gates are in `test-coverage` and fail the build:
 | Integration | >= 80% | >= 80% | >= 80% | >= 80% |
 | Combined | >= 90% | >= 80% | >= 90% | >= 80% |
 
-Latest results (2026-11-24):
+Latest results (2026-12-21, from `build/test/coverage/*/jacoco.csv`):
 
 | Report | Tests | Line | Branch | Method | Classes |
 |---|---|---|---|---|---|
-| Unit | 112 | 100% (334/334) | 100% (132/132) | 100% (104/104) | 12/12 |
-| Integration | 43 | 89.8% (300/334) | 84.1% (111/132) | 85.6% (89/104) | 11/12 |
-| Combined | 155 | 100% | 100% | 100% | 12/12 |
-| Postman | 93 requests | 301/301 assertions | | | |
+| Unit | 122 | 96.5% (385/399) | 94.3% (164/174) | 95.0% (113/119) | 13/13 |
+| Integration | 53 | 87.7% (350/399) | 81.0% (141/174) | 82.4% (98/119) | 12/13 |
+| Combined | 175 | 96.5% (385/399) | 94.3% (164/174) | 95.0% (113/119) | 13/13 |
+| Postman | 102 requests | 340/340 assertions | | | |
 
 The Postman batch was run twice in a row with the same result, which shows
 the reset between runs works.
@@ -71,7 +71,7 @@ the reset between runs works.
 
 JaCoCo measures branches, not paths. These are the paths selected in each
 decision flow. Each one has at least one explicit test (U = unit,
-I = integration, P = Postman folder). All 60 selected paths are covered.
+I = integration, P = Postman folder). Every selected path below is covered.
 
 **`AbstractFacade.isAuthenticated`**
 1. no header -> false, no query (U)
@@ -94,6 +94,8 @@ I = integration, P = Postman folder). All 60 selected paths are covered.
 **`PromptFacadeREST.list` / `ToolFacadeREST.list`**
 1. no filter, 2. author only, 3. tag/language only, 4. both: exact JPQL (U); real results, empty results and ordering (I, P 02/03/05/06)
 5. element private -> summary; public -> unchanged (U, I, P)
+6. tag filter -> `p.isPrivate = false` in the JPQL, so private prompts never match a tag, for anonymous and authenticated callers (U, I, P 03/06)
+7. authenticated non-owner: private prompts and tools stay reduced in lists (I, P 05/06); no route leaks private description, tags, template, code or the `private` flag (JaxRsPipelineIT)
 
 **`find` (prompt and tool)**
 1. unknown id -> 404 (U, I, P)
@@ -106,13 +108,16 @@ I = integration, P = Postman folder). All 60 selected paths are covered.
 4. missing author, 5. author without id, 6. unknown author -> 400 author (U, I, P 06)
 7. unknown tool, 8. tool without id -> 400 tool, nothing stored (U, I, P 06)
 9. valid without tools -> 201 with an empty tool list (U, P 06)
-10. valid with tools -> 201, Location, server id/date, rows in `PROMPT`, `PROMPT_TAGS`, `PROMPT_TOOL` (U, I, P 06)
+10. valid with tools -> 201, Location, server id/date, rows in `PROMPT`, `PROMPT_TAG`, `PROMPT_TOOL` (U, I, P 06)
+11. unknown or blank tag code -> 400 tag, nothing stored; duplicated codes linked once (U, I, P 06)
+12. author is not the authenticated user -> 403, nothing stored (U, I, P 06)
 
 **`ToolFacadeREST.createTool`**
 1. null body, 2. blank/missing name, 3. blank/missing code -> 400 (U, I, P 05)
 4. missing, id-less or unknown author -> 400 (U, I, P 05)
 5. missing or blank language -> stored `python` (U, I, P 05)
 6. explicit language -> kept (U, I, P 05)
+7. author is not the authenticated user -> 403, nothing stored (U, I, P 05)
 
 **`PromptFacadeREST.tools`**
 1. unknown prompt -> 404; 2. private + anonymous -> 401; 3. no tools -> 204;
@@ -121,6 +126,8 @@ I = integration, P = Postman folder). All 60 selected paths are covered.
 **`PromptFacadeREST.setTools`**
 1. unknown prompt -> 404; 2. null body -> 400; 3. unknown or null id -> 400, links unchanged;
 4. valid -> 204, set replaced (not appended); 5. `[]` -> 204, all links removed (U, I, P 07)
+6. private prompt, caller is not its author (or has no valid credentials) -> 403 `{"error": ...}`, links unchanged (U, I, JaxRsPipelineIT, P 07)
+7. private prompt, caller is the author -> 204; public prompt, any authenticated user -> 204 (U, I, P 07)
 
 **`CustomerFacadeREST.find`**
 1. unknown -> 404; 2. both links; 3. only the tool link; 4. only the prompt link; 5. no links (U, I, P 04/08)

@@ -27,7 +27,11 @@ session, or MVC code here.
 | Testing | Postman (desktop application) |
 
 Fixed names that must not be renamed: persistence unit `Homework1PU`,
-datasource `java:app/jdbc/homework1`, web context `/Homework1`.
+datasource JNDI `java:app/jdbc/homework1`, web context `/Homework1`. The Derby
+*database* is called `sob_grup_65` (assignment: `sob_grup_NN`); it appears in
+`web/WEB-INF/glassfish-resources.xml`, `web/install.jsp`, `web/index.html` and
+`run-backend.bat`. A database left over from the old name `homework1` is not
+reused (stale tables such as `PROMPT_TAGS` can block `drop-and-create`).
 
 ## 3. Architecture
 
@@ -45,7 +49,7 @@ Derby
 
 | Path | Contents |
 |---|---|
-| `src/java/model/entities/` | `Customer`, `Prompt`, `Tool`, `StrictBooleanDeserializer` (strict JSON for `private`) |
+| `src/java/model/entities/` | `Customer`, `Prompt`, `Tool`, `Tag`, `StrictBooleanDeserializer` (strict JSON for `private`) |
 | `src/java/service/` | `RESTapp` (base path), `AbstractFacade`, `PromptFacadeREST`, `ToolFacadeREST`, `CustomerFacadeREST`, `JsonBodyErrorMapper` (400 for unreadable JSON bodies) |
 | `src/java/authn/` | `Secured`, `RESTRequestFilter`, `Credentials` (teacher-provided code) |
 | `src/conf/persistence.xml` | `drop-and-create` schema: every deployment deletes the data |
@@ -63,10 +67,16 @@ keep the practice simple. Do not introduce them without asking.
 | Customer 1–N Prompt | `Prompt.author` (`@ManyToOne`) | `Customer.prompts` (`mappedBy="author"`) |
 | Customer 1–N Tool | `Tool.author` (`@ManyToOne`) | `Customer.tools` (`mappedBy="author"`) |
 | Prompt N–M Tool | `Prompt.tools` (`PROMPT_TOOL` table) | `Tool.prompts` (`mappedBy="tools"`) |
+| Prompt N–M Tag | `Prompt.tagEntities` (`PROMPT_TAG` table: `PROMPT_ID`, `TAG_ID`) | `Tag.prompts` (`mappedBy="tagEntities"`) |
 | Customer 1–1 Credentials | `Customer.credentials` | — |
 
 - The username and password live in `authn.Credentials`, not in `Customer`.
-- `Prompt.tags` is an `@ElementCollection` (`PROMPT_TAGS` table).
+- `Tag` (`id` from `TAG_GEN`, unique `code`) is a **closed catalog**: the API
+  never creates tags, `install.jsp` seeds `text`, `code`, `language`, `notes`.
+  The JPA field is `Prompt.tagEntities` (`List<Tag>`, hidden from JSON). In JSON
+  the property `tags` stays a plain list of codes (`["text","code"]`), through
+  `Prompt.getTags()` / `setTags(List<String>)`; `setTags` builds detached `Tag`
+  stubs that `PromptFacadeREST.createPrompt` resolves against the catalog.
 - Actual columns that differ from field names: `language` → `LANG`
   (`LANGUAGE` is reserved in Derby), `isPrivate` → `ISPRIVATE`
   (`SMALLINT` 0/1), `author` → `AUTHOR_ID`.
@@ -81,14 +91,14 @@ parameter.
 
 | Method and path | Auth | Responses |
 |---|---|---|
-| `GET /prompt?author=&tag=` | no | 200, list ordered by title |
+| `GET /prompt?author=&tag=` | no | 200, list ordered by title (`tag` never matches private prompts) |
 | `GET /prompt/{id}` | only if private | 200, 401, 404 |
-| `POST /prompt` | `@Secured` | 201 + `Location` + `{"id":n}`, 400 |
+| `POST /prompt` | `@Secured` | 201 + `Location` + `{"id":n}`, 400, 403 |
 | `GET /prompt/{id}/tools` | only if private | 200, 204 if it has no tools, 401, 404 |
-| `PUT /prompt/{id}/tools` (body `[1,3]`) | `@Secured` | 204, 400, 404 |
+| `PUT /prompt/{id}/tools` (body `[1,3]`) | `@Secured` (+ author if the prompt is private) | 204, 400, 403, 404 |
 | `GET /tool?author=&language=` | no | 200, list ordered by name |
 | `GET /tool/{id}` | only if private | 200, 401, 404 |
-| `POST /tool` | `@Secured` | 201 + `Location` + `{"id":n}`, 400 |
+| `POST /tool` | `@Secured` | 201 + `Location` + `{"id":n}`, 400, 403 |
 | `GET /customer` | no | 200 |
 | `GET /customer/{id}` | no | 200 with `_links`, 404 |
 
@@ -99,14 +109,44 @@ Contract rules:
 - **Private resources in lists**: always returned, but reduced. Prompt: `id`,
   `title`, `author`, `creationDate`. Tool: `id`, `name`, `author`, `language`.
   This does not depend on whether the client is authenticated.
-- **Prompt JSON**: `id`, `title`, `description`, `template`, `private`, `tags`,
-  `creationDate`, `author` (customer object). Tools are not included: request
-  them at `/prompt/{id}/tools`.
-- **Tool JSON**: `id`, `name`, `description`, `language`, `code`, `version`,
-  `private`, `creationDate`, `author`.
+- **No leaks through filters**: the `tag` filter only looks at **public**
+  prompts (`AND p.isPrivate = false` in the JPQL), for anonymous and
+  authenticated callers alike. A private prompt is listed without
+  `description`/`tags`, so letting a tag match it would reveal its tags
+  (`?tag=code` would enumerate them). Decision: no exception for the owner;
+  the owner reads the prompt with `GET /prompt/{id}`. The `author` filter
+  and the tool `language` filter only match data that the reduced form
+  already shows (author, language), so private resources stay in them.
+  Audited with no leak: `GET /prompt`, `/prompt/{id}` and
+  `/prompt/{id}/tools` (401 without credentials for private prompts),
+  `GET /tool`, `/tool/{id}`, `GET /customer` and `/customer/{id}` (only
+  ids in `_links`; `Tool.prompts` is not serialized). An authenticated
+  non-owner sees a private prompt or tool complete only through the
+  `GET /{id}` routes, as before.
+- **Prompt JSON** (responses): `id`, `title`, `description`, `template`, `tags`
+  (list of tag codes), `creationDate`, `author` (customer object). Public
+  prompts expose `description` and `tags`; private ones only in the reduced
+  form above (and complete for authenticated `GET /prompt/{id}`). Tools are not
+  included: request them at `/prompt/{id}/tools`.
+- **Tool JSON** (responses): `id`, `name`, `description`, `language`, `code`,
+  `version`, `creationDate`, `author`.
+- **`private` is input-only**: POST bodies may carry `"private": true|false`,
+  but responses never contain it (`@JsonbTransient` on `isPrivate()`); a client
+  recognises a private resource by its reduced content.
+- **`PUT /prompt/{id}/tools`**: any authenticated user may relink a public
+  prompt; if the prompt is **private**, the authenticated user must be its
+  author, otherwise `403 {"error": "only the author can change the tools of a
+  private prompt"}` and nothing changes (checked after the 404 and before
+  validating the tool ids).
 - **Customer JSON**: `id`, `name`, `email`, `username`. Never the password.
-- **POST**: the author arrives as `"author": {"id": n}` and tools as
-  `"tools": [{"id": n}]`. The server ignores client `id` and `creationDate`
+- **POST**: the author arrives as `"author": {"id": n}`, tools as
+  `"tools": [{"id": n}]` and tags as `"tags": ["code"]` (codes of the Tag
+  catalog; duplicates are collapsed; an unknown or blank code gives
+  `400 {"error": "some tag does not exist"}`).
+  The author **must be the authenticated user**: otherwise `403
+  {"error": "author does not match the authenticated user"}` (checked after
+  the "author does not exist" 400, nothing is stored). The server does not
+  silently replace the author, so a wrong client is told instead of ignored. The server ignores client `id` and `creationDate`
   and sets its own. Empty `language` is stored as `python`.
 - **400 errors**: body `{"error": "message"}`. This includes request bodies that
   are not valid JSON (`"malformed JSON body"`) or whose values cannot be bound
@@ -159,8 +199,6 @@ Assignment options not implemented: `PUT /prompt/{id}`, `PUT /tool/{id}`,
 |---|---|---|
 | `authn.Credentials` | Imports `javax.xml.bind` | Use `jakarta.*` in new code |
 | `AbstractFacade.findAll/findRange/count` | Raw types and unchecked warnings | Do not replicate; use `TypedQuery` for new queries |
-| `POST /prompt`, `POST /tool` | Do not check that the author is the authenticated user | Pending decision; do not change without asking |
-| Database name | It is `homework1`; the assignment asks for `sob_grup_NN` | Change it in `glassfish-resources.xml` and `install.jsp` once the group is known |
 
 ## 8. Initial data (`web/install.jsp`)
 
@@ -169,7 +207,7 @@ Assignment options not implemented: `PUT /prompt/{id}`, `PUT /tool/{id}`,
 - Each `INSERT` has an explicit column list and requests the ID with
   `NEXT VALUE FOR <ENTITY>_GEN`.
 - Foreign keys use literals (`1`, `2`) assuming fresh sequences; therefore
-  insert order matters.
+  insert order matters (`TAG` rows before `PROMPT_TAG`; 17 inserts in total).
 - The `sob` / `sob` user and its `Customer` must always exist. A second user,
   `alice` / `alice`, owns one public `javascript` tool (`reverse_text`) and no
   prompts: the Postman suite uses it for the author and language filters and

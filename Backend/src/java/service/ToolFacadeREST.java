@@ -83,7 +83,8 @@ public class ToolFacadeREST extends AbstractFacade<Tool> {
     /** POST /tool : expects author as {"id": n}; language defaults to python. */
     @POST
     @Secured
-    public Response createTool(Tool tool, @Context UriInfo uriInfo) {
+    public Response createTool(Tool tool, @Context UriInfo uriInfo,
+            @HeaderParam(HttpHeaders.AUTHORIZATION) String authorization) {
         if (tool == null || PromptFacadeREST.isBlank(tool.getName())
                 || PromptFacadeREST.isBlank(tool.getCode())) {
             return PromptFacadeREST.badRequest("name and code are required");
@@ -92,6 +93,10 @@ public class ToolFacadeREST extends AbstractFacade<Tool> {
                 ? null : em.find(Customer.class, tool.getAuthor().getId());
         if (author == null) {
             return PromptFacadeREST.badRequest("author does not exist");
+        }
+        String username = authenticatedUsername(authorization);
+        if (username == null || !username.equals(author.getUsername())) {
+            return PromptFacadeREST.forbiddenAuthor();
         }
 
         tool.setId(null);

@@ -93,7 +93,8 @@ class ToolIT extends IntegrationTestBase {
         Tool t = body("{\"id\":4242,\"name\":\"big\",\"description\":\"d\",\"version\":\"3.1\",\"private\":true,"
                 + "\"code\":" + quote(longCode) + ",\"author\":{\"id\":" + alice + "}}");
 
-        Response r = request(em -> tools(em).createTool(t, TestSupport.uriInfo(BASE)));
+        Response r = request(em -> tools(em).createTool(t, TestSupport.uriInfo(BASE),
+                TestSupport.basic("alice", "alice-pw")));
 
         assertEquals(201, r.getStatus());
         long id = (Long) ((Map<?, ?>) r.getEntity()).get("id");
@@ -111,7 +112,8 @@ class ToolIT extends IntegrationTestBase {
     @Test
     void explicitLanguageIsStored() throws SQLException {
         Tool t = body("{\"name\":\"js\",\"code\":\"x\",\"language\":\"javascript\",\"author\":{\"id\":" + sob + "}}");
-        long id = (Long) ((Map<?, ?>) request(em -> tools(em).createTool(t, TestSupport.uriInfo(BASE))).getEntity()).get("id");
+        long id = (Long) ((Map<?, ?>) request(em -> tools(em).createTool(t, TestSupport.uriInfo(BASE),
+                TestSupport.basic("sob", "sob"))).getEntity()).get("id");
         assertEquals("javascript", row("SELECT LANG FROM TOOL WHERE ID = ?", id).get(0));
     }
 
@@ -119,9 +121,21 @@ class ToolIT extends IntegrationTestBase {
     void invalidToolStoresNothing() throws SQLException {
         long before = count("SELECT COUNT(*) FROM TOOL");
         Tool unknownAuthor = body("{\"name\":\"n\",\"code\":\"x\",\"author\":{\"id\":" + (alice + 77) + "}}");
-        assertEquals(400, request(em -> tools(em).createTool(unknownAuthor, TestSupport.uriInfo(BASE))).getStatus());
+        assertEquals(400, request(em -> tools(em).createTool(unknownAuthor, TestSupport.uriInfo(BASE), TestSupport.basic("sob", "sob"))).getStatus());
         Tool noCode = body("{\"name\":\"n\",\"author\":{\"id\":" + sob + "}}");
-        assertEquals(400, request(em -> tools(em).createTool(noCode, TestSupport.uriInfo(BASE))).getStatus());
+        assertEquals(400, request(em -> tools(em).createTool(noCode, TestSupport.uriInfo(BASE), TestSupport.basic("sob", "sob"))).getStatus());
+        assertEquals(before, count("SELECT COUNT(*) FROM TOOL"));
+    }
+
+    @Test
+    @DisplayName("author impersonation: alice cannot create a tool for sob")
+    void authorMustBeTheAuthenticatedUser() throws SQLException {
+        long before = count("SELECT COUNT(*) FROM TOOL");
+        Tool t = body("{\"name\":\"n\",\"code\":\"x\",\"author\":{\"id\":" + sob + "}}");
+        Response r = request(em -> tools(em).createTool(t, TestSupport.uriInfo(BASE),
+                TestSupport.basic("alice", "alice-pw")));
+        assertEquals(403, r.getStatus());
+        assertEquals(Map.of("error", "author does not match the authenticated user"), r.getEntity());
         assertEquals(before, count("SELECT COUNT(*) FROM TOOL"));
     }
 

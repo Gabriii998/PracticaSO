@@ -26,7 +26,7 @@
              * 
              * If there is any problem, it will exit at the very first error.
              */
-            String dbname = "homework1";
+            String dbname = "sob_grup_65";
             String schema = "ROOT";
             Class.forName("org.apache.derby.jdbc.ClientDriver");
             /* this will generate database if not exist */
@@ -46,8 +46,13 @@
                 "INSERT INTO " + schema + ".TOOL (ID, NAME, DESCRIPTION, LANG, CODE, VERSION, ISPRIVATE, CREATIONDATE, AUTHOR_ID) VALUES (NEXT VALUE FOR TOOL_GEN, 'reverse_text', 'Reverses a text', 'javascript', 'function reverseText(t) { return t.split(\"\").reverse().join(\"\"); }', '2.0', 0, CURRENT_TIMESTAMP, 2)",
                 "INSERT INTO " + schema + ".PROMPT (ID, TITLE, DESCRIPTION, TEMPLATE, ISPRIVATE, CREATIONDATE, AUTHOR_ID) VALUES (NEXT VALUE FOR PROMPT_GEN, 'Summarize text', 'Summarizes a text in a few sentences', 'Summarize the following text: {{text}}', 0, CURRENT_TIMESTAMP, 1)",
                 "INSERT INTO " + schema + ".PROMPT (ID, TITLE, DESCRIPTION, TEMPLATE, ISPRIVATE, CREATIONDATE, AUTHOR_ID) VALUES (NEXT VALUE FOR PROMPT_GEN, 'Code review', 'Reviews a piece of code', 'Review this code and list its problems: {{code}}', 1, CURRENT_TIMESTAMP, 1)",
-                "INSERT INTO " + schema + ".PROMPT_TAGS (PROMPT_ID, TAGS) VALUES (1, 'text')",
-                "INSERT INTO " + schema + ".PROMPT_TAGS (PROMPT_ID, TAGS) VALUES (2, 'code')",
+                /* Closed tag catalog (POST /prompt only accepts these codes) and Prompt N-M Tag links. */
+                "INSERT INTO " + schema + ".TAG (ID, CODE) VALUES (NEXT VALUE FOR TAG_GEN, 'text')",
+                "INSERT INTO " + schema + ".TAG (ID, CODE) VALUES (NEXT VALUE FOR TAG_GEN, 'code')",
+                "INSERT INTO " + schema + ".TAG (ID, CODE) VALUES (NEXT VALUE FOR TAG_GEN, 'language')",
+                "INSERT INTO " + schema + ".TAG (ID, CODE) VALUES (NEXT VALUE FOR TAG_GEN, 'notes')",
+                "INSERT INTO " + schema + ".PROMPT_TAG (PROMPT_ID, TAG_ID) VALUES (1, 1)",
+                "INSERT INTO " + schema + ".PROMPT_TAG (PROMPT_ID, TAG_ID) VALUES (2, 2)",
                 "INSERT INTO " + schema + ".PROMPT_TOOL (PROMPTS_ID, TOOLS_ID) VALUES (1, 1)",
                 "INSERT INTO " + schema + ".PROMPT_TOOL (PROMPTS_ID, TOOLS_ID) VALUES (1, 2)"
             };

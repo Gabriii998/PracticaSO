@@ -1,6 +1,7 @@
 package integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -24,6 +25,9 @@ import testsupport.TestSupport;
 class PromptIT extends IntegrationTestBase {
 
     private static final String BASE = "http://localhost:8080/Homework1/rest/api/v1/prompt";
+
+    private static final String SOB_AUTH = TestSupport.basic("sob", "sob");
+    private static final String ALICE_AUTH = TestSupport.basic("alice", "alice-pw");
 
     private long sob;
     private long alice;
@@ -84,6 +88,13 @@ class PromptIT extends IntegrationTestBase {
         }
 
         @Test
+        @DisplayName("the tag filter never matches private prompts, so their tags cannot be enumerated")
+        void tagFilterExcludesPrivatePrompts() {
+            assertEquals(List.of(), request(em -> prompts(em).list(null, "code")));
+            assertEquals(List.of(), request(em -> prompts(em).list("sob", "code")));
+        }
+
+        @Test
         void tagAndAuthorTogether() {
             assertEquals(List.of("Translate"), titles(request(em -> prompts(em).list("alice", "text"))));
             assertEquals(List.of(), request(em -> prompts(em).list("alice", "code")));
@@ -98,7 +109,7 @@ class PromptIT extends IntegrationTestBase {
         @Test
         @DisplayName("a private prompt is listed with id, title, author and its stored date only")
         void privatePromptSummaryFromDatabase() {
-            Prompt summary = request(em -> prompts(em).list(null, "code")).get(0);
+            Prompt summary = request(em -> prompts(em).list("sob", null)).get(0);
             assertEquals(Long.valueOf(codeReview), summary.getId());
             assertEquals("Code review", summary.getTitle());
             assertEquals("sob", summary.getAuthor().getUsername());
@@ -141,7 +152,7 @@ class PromptIT extends IntegrationTestBase {
             assertEquals("Open", parsed.get("title"));
             assertEquals("Template of Open {{x}}", parsed.get("template"));
             assertEquals(List.of("a", "b"), parsed.get("tags"));
-            assertEquals(Boolean.FALSE, parsed.get("private"));
+            assertFalse(parsed.containsKey("private"), "the private flag is not exposed");
             assertEquals("sob", ((Map<?, ?>) parsed.get("author")).get("username"));
             assertTrue(!parsed.containsKey("tools"));
         }
@@ -203,12 +214,15 @@ class PromptIT extends IntegrationTestBase {
         @Test
         @DisplayName("the JSON body is stored with author FK, tags, tools and a server-side id and date")
         void createdPromptIsStored() throws SQLException {
+            seedTag("edu");
+            seedTag("text");
             Prompt p = body("{\"id\":9999,\"title\":\"Explain\",\"description\":\"d\",\"template\":\"Explain {{x}}\","
                     + "\"private\":true,\"tags\":[\"edu\",\"text\"],"
                     + "\"author\":{\"id\":" + alice + "},\"tools\":[{\"id\":" + privateTool + "},{\"id\":" + publicTool + "}]}");
 
             long before = System.currentTimeMillis();
-            Response r = request(em -> prompts(em).createPrompt(p, TestSupport.uriInfo(BASE)));
+            Response r = request(em -> prompts(em).createPrompt(p, TestSupport.uriInfo(BASE),
+                    TestSupport.basic("alice", "alice-pw")));
             long after = System.currentTimeMillis();
 
             assertEquals(201, r.getStatus());
@@ -226,7 +240,8 @@ class PromptIT extends IntegrationTestBase {
             long stored = ((Timestamp) row.get(5)).getTime();
             assertTrue(stored >= before - 1 && stored <= after + 1, "creation date set by the server");
             assertEquals(List.of("edu", "text"),
-                    column("SELECT TAGS FROM PROMPT_TAGS WHERE PROMPT_ID = ? ORDER BY TAGS", id));
+                    column("SELECT t.CODE FROM TAG t JOIN PROMPT_TAG pt ON pt.TAG_ID = t.ID"
+                            + " WHERE pt.PROMPT_ID = ? ORDER BY t.CODE", id));
             assertEquals(List.of(publicTool, privateTool),
                     column("SELECT TOOLS_ID FROM PROMPT_TOOL WHERE PROMPTS_ID = ? ORDER BY TOOLS_ID", id)
                             .stream().map(v -> ((Number) v).longValue()).collect(Collectors.toList()));
@@ -238,7 +253,7 @@ class PromptIT extends IntegrationTestBase {
         void longTemplateIsStored() throws SQLException {
             String template = "x".repeat(3000);
             Prompt p = body("{\"title\":\"Long\",\"template\":\"" + template + "\",\"author\":{\"id\":" + sob + "}}");
-            Response r = request(em -> prompts(em).createPrompt(p, TestSupport.uriInfo(BASE)));
+            Response r = request(em -> prompts(em).createPrompt(p, TestSupport.uriInfo(BASE), SOB_AUTH));
             assertEquals(201, r.getStatus());
             long id = (Long) ((Map<?, ?>) r.getEntity()).get("id");
             assertEquals(template, row("SELECT TEMPLATE FROM PROMPT WHERE ID = ?", id).get(0));
@@ -248,16 +263,51 @@ class PromptIT extends IntegrationTestBase {
         void invalidReferencesStoreNothing() throws SQLException {
             Prompt unknownTool = body("{\"title\":\"T\",\"template\":\"X\",\"author\":{\"id\":" + sob + "},"
                     + "\"tools\":[{\"id\":" + publicTool + "},{\"id\":" + (privateTool + 500) + "}]}");
-            Response r1 = request(em -> prompts(em).createPrompt(unknownTool, TestSupport.uriInfo(BASE)));
+            Response r1 = request(em -> prompts(em).createPrompt(unknownTool, TestSupport.uriInfo(BASE), SOB_AUTH));
             assertEquals(400, r1.getStatus());
             assertEquals(Map.of("error", "some tool does not exist"), r1.getEntity());
 
             Prompt unknownAuthor = body("{\"title\":\"T\",\"template\":\"X\",\"author\":{\"id\":" + (alice + 500) + "}}");
-            Response r2 = request(em -> prompts(em).createPrompt(unknownAuthor, TestSupport.uriInfo(BASE)));
+            Response r2 = request(em -> prompts(em).createPrompt(unknownAuthor, TestSupport.uriInfo(BASE), SOB_AUTH));
             assertEquals(Map.of("error", "author does not exist"), r2.getEntity());
 
             assertEquals(0L, count("SELECT COUNT(*) FROM PROMPT"));
             assertEquals(0L, count("SELECT COUNT(*) FROM PROMPT_TOOL"));
+        }
+
+        @Test
+        @DisplayName("a tag outside the catalog is 400 and nothing is stored (the catalog is not extended)")
+        void unknownTagStoresNothing() throws SQLException {
+            seedTag("text");
+            Prompt p = body("{\"title\":\"T\",\"template\":\"X\",\"tags\":[\"text\",\"nope\"],"
+                    + "\"author\":{\"id\":" + sob + "}}");
+            Response r = request(em -> prompts(em).createPrompt(p, TestSupport.uriInfo(BASE), SOB_AUTH));
+            assertEquals(400, r.getStatus());
+            assertEquals(Map.of("error", "some tag does not exist"), r.getEntity());
+            assertEquals(0L, count("SELECT COUNT(*) FROM PROMPT"));
+            assertEquals(1L, count("SELECT COUNT(*) FROM TAG"));
+        }
+
+        @Test
+        @DisplayName("duplicated tag codes are linked once")
+        void duplicatedTagsAreCollapsed() throws SQLException {
+            seedTag("text");
+            Prompt p = body("{\"title\":\"T\",\"template\":\"X\",\"tags\":[\"text\",\"text\"],"
+                    + "\"author\":{\"id\":" + sob + "}}");
+            Response r = request(em -> prompts(em).createPrompt(p, TestSupport.uriInfo(BASE), SOB_AUTH));
+            assertEquals(201, r.getStatus());
+            assertEquals(1L, count("SELECT COUNT(*) FROM PROMPT_TAG"));
+        }
+
+        @Test
+        @DisplayName("author impersonation: alice cannot create a prompt for sob")
+        void authorMustBeTheAuthenticatedUser() throws SQLException {
+            Prompt p = body("{\"title\":\"T\",\"template\":\"X\",\"author\":{\"id\":" + sob + "}}");
+            Response r = request(em -> prompts(em).createPrompt(p, TestSupport.uriInfo(BASE),
+                    TestSupport.basic("alice", "alice-pw")));
+            assertEquals(403, r.getStatus());
+            assertEquals(Map.of("error", "author does not match the authenticated user"), r.getEntity());
+            assertEquals(0L, count("SELECT COUNT(*) FROM PROMPT"));
         }
     }
 
@@ -282,28 +332,44 @@ class PromptIT extends IntegrationTestBase {
 
         @Test
         void replaceTheToolSet() throws SQLException {
-            Response r = request(em -> prompts(em).setTools(prompt, List.of(otherTool, privateTool)));
+            Response r = request(em -> prompts(em).setTools(prompt, List.of(otherTool, privateTool), SOB_AUTH));
             assertEquals(204, r.getStatus());
             assertEquals(List.of(privateTool, otherTool), linkedTools());
         }
 
         @Test
         void emptyListUnlinksEverything() throws SQLException {
-            assertEquals(204, request(em -> prompts(em).setTools(prompt, List.of())).getStatus());
+            assertEquals(204, request(em -> prompts(em).setTools(prompt, List.of(), SOB_AUTH)).getStatus());
             assertEquals(List.of(), linkedTools());
             assertEquals(2L + 1L, count("SELECT COUNT(*) FROM TOOL"), "tools themselves are not deleted");
         }
 
         @Test
         void unknownToolKeepsTheStoredLinks() throws SQLException {
-            Response r = request(em -> prompts(em).setTools(prompt, List.of(otherTool, otherTool + 900)));
+            Response r = request(em -> prompts(em).setTools(prompt, List.of(otherTool, otherTool + 900), SOB_AUTH));
             assertEquals(400, r.getStatus());
             assertEquals(List.of(publicTool), linkedTools());
         }
 
         @Test
+        @DisplayName("a private prompt is relinked only by its author: alice gets 403 and the rows stay")
+        void privatePromptOfAnotherUserIsForbidden() throws SQLException {
+            long hidden = seedPrompt("Hidden", true, sob);
+            seedLink(hidden, publicTool);
+            Response r = request(em -> prompts(em).setTools(hidden, List.of(otherTool), ALICE_AUTH));
+            assertEquals(403, r.getStatus());
+            assertEquals(Map.of("error", "only the author can change the tools of a private prompt"), r.getEntity());
+            assertEquals(List.of(publicTool), column("SELECT TOOLS_ID FROM PROMPT_TOOL WHERE PROMPTS_ID = ?", hidden)
+                    .stream().map(v -> ((Number) v).longValue()).collect(Collectors.toList()));
+
+            assertEquals(204, request(em -> prompts(em).setTools(hidden, List.of(otherTool), SOB_AUTH)).getStatus());
+            assertEquals(List.of(otherTool), column("SELECT TOOLS_ID FROM PROMPT_TOOL WHERE PROMPTS_ID = ?", hidden)
+                    .stream().map(v -> ((Number) v).longValue()).collect(Collectors.toList()));
+        }
+
+        @Test
         void unknownPromptChangesNothing() throws SQLException {
-            assertEquals(404, request(em -> prompts(em).setTools(prompt + 900, List.of(otherTool))).getStatus());
+            assertEquals(404, request(em -> prompts(em).setTools(prompt + 900, List.of(otherTool), SOB_AUTH)).getStatus());
             assertEquals(List.of(publicTool), linkedTools());
         }
     }

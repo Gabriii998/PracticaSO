@@ -12,6 +12,7 @@
     <class>authn.Credentials</class>
     <class>model.entities.Customer</class>
     <class>model.entities.Prompt</class>
+    <class>model.entities.Tag</class>
     <class>model.entities.Tool</class>
     <exclude-unlisted-classes>true</exclude-unlisted-classes>
     <properties>

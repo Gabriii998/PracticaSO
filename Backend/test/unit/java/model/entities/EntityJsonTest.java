@@ -172,9 +172,11 @@ class EntityJsonTest {
 
         JsonObject json = toJson(p);
 
-        assertEquals(Set.of("id", "title", "description", "template", "private", "tags",
+        assertEquals(Set.of("id", "title", "description", "template", "tags",
                 "creationDate", "author"), json.keySet());
-        assertTrue(json.getBoolean("private"));
+        assertFalse(json.containsKey("private"), "the private flag is accepted on input but never written");
+        assertEquals("a", json.getJsonArray("tags").getString(0));
+        assertEquals("b", json.getJsonArray("tags").getString(1));
         assertEquals(Set.of("id", "name", "email", "username"), json.getJsonObject("author").keySet());
     }
 
@@ -207,7 +209,7 @@ class EntityJsonTest {
         t.setAuthor(TestSupport.customer(1L, "SOB", "sob", "pw"));
         t.setPrompts(List.of(new Prompt()));
 
-        assertEquals(Set.of("id", "name", "description", "language", "code", "version", "private",
+        assertEquals(Set.of("id", "name", "description", "language", "code", "version",
                 "creationDate", "author"), toJson(t).keySet());
 
         Tool read = jsonb.fromJson("{\"name\":\"n\",\"prompts\":[{\"id\":1}]}", Tool.class);
@@ -235,11 +237,14 @@ class EntityJsonTest {
     }
 
     @Test
-    @DisplayName("the strict deserializer does not change how 'private' is written")
-    void privateSerializationUnchanged() {
+    @DisplayName("'private' is read from requests but never written in responses")
+    void privateIsNotSerialized() {
         Tool t = new Tool();
         t.setPrivate(true);
-        assertTrue(toJson(t).getBoolean("private"));
+        assertFalse(toJson(t).containsKey("private"));
+        Prompt p = new Prompt();
+        p.setPrivate(true);
+        assertFalse(toJson(p).containsKey("private"));
     }
 
     @Test

@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import model.entities.Customer;
 import model.entities.Prompt;
+import model.entities.Tag;
 import model.entities.Tool;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -125,8 +126,8 @@ class PromptFacadeRESTTest {
         void tagFilterJoinsTheTagCollection() {
             facade.list(null, "code");
             RecordedQuery q = em.onlyQuery();
-            assertEquals("SELECT p FROM Prompt p JOIN p.tags t WHERE 1 = 1"
-                    + " AND t = :tag ORDER BY p.title", q.jpql);
+            assertEquals("SELECT p FROM Prompt p JOIN p.tagEntities t WHERE 1 = 1"
+                    + " AND p.isPrivate = false AND t.code = :tag ORDER BY p.title", q.jpql);
             assertEquals(Map.of("tag", "code"), q.params);
         }
 
@@ -134,8 +135,9 @@ class PromptFacadeRESTTest {
         void bothFiltersAreCombined() {
             facade.list("sob", "code");
             RecordedQuery q = em.onlyQuery();
-            assertEquals("SELECT p FROM Prompt p JOIN p.tags t WHERE 1 = 1"
-                    + " AND p.author.credentials.username = :author AND t = :tag ORDER BY p.title", q.jpql);
+            assertEquals("SELECT p FROM Prompt p JOIN p.tagEntities t WHERE 1 = 1"
+                    + " AND p.isPrivate = false AND p.author.credentials.username = :author"
+                    + " AND t.code = :tag ORDER BY p.title", q.jpql);
             assertEquals(Map.of("author", "sob", "tag", "code"), q.params);
         }
 
@@ -226,7 +228,26 @@ class PromptFacadeRESTTest {
     class CreatePrompt {
 
         private Response create(Prompt body) {
-            return facade.createPrompt(body, TestSupport.uriInfo(BASE));
+            return facade.createPrompt(body, TestSupport.uriInfo(BASE), GOOD_AUTH);
+        }
+
+        @BeforeEach
+        void answerCredentialsAndCatalog() {
+            em.answer(q -> {
+                if (q.jpql.equals("named:Credentials.findUser") && "sob".equals(q.params.get("username"))) {
+                    return List.of(TestSupport.credentials(1L, "sob", "sob"));
+                }
+                if (q.jpql.equals("SELECT t FROM Tag t WHERE t.code = :code")) {
+                    Object code = q.params.get("code");
+                    if ("x".equals(code) || "y".equals(code)) {
+                        Tag tag = new Tag();
+                        tag.setId("x".equals(code) ? 1L : 2L);
+                        tag.setCode((String) code);
+                        return List.of(tag);
+                    }
+                }
+                return List.of();
+            });
         }
 
         private void assertBadRequest(Response r, String message) {
@@ -287,6 +308,40 @@ class PromptFacadeRESTTest {
             Prompt p = newPromptBody();
             p.getAuthor().setId(42L);
             assertBadRequest(create(p), "author does not exist");
+        }
+
+        @Test
+        void unknownTagIs400() {
+            Prompt p = newPromptBody();
+            p.setTags(List.of("x", "nope"));
+            assertBadRequest(create(p), "some tag does not exist");
+        }
+
+        @Test
+        void blankTagIs400() {
+            Prompt p = newPromptBody();
+            p.setTags(Arrays.asList("x", " "));
+            assertBadRequest(create(p), "some tag does not exist");
+        }
+
+        @Test
+        void duplicatedTagsAreResolvedOnce() {
+            Prompt p = newPromptBody();
+            p.setTags(List.of("x", "y", "x"));
+            assertEquals(201, create(p).getStatus());
+            assertEquals(List.of("x", "y"), p.getTags());
+        }
+
+        @Test
+        void authorOtherThanTheAuthenticatedUserIs403() {
+            Customer alice = TestSupport.customer(2L, "Alice", "alice", "alice");
+            em.put(Customer.class, 2L, alice);
+            Prompt p = newPromptBody();
+            p.getAuthor().setId(2L);
+            Response r = create(p);
+            assertEquals(403, r.getStatus());
+            assertEquals(Map.of("error", "author does not match the authenticated user"), r.getEntity());
+            assertTrue(em.persisted().isEmpty(), "nothing may be persisted on 403");
         }
 
         @Test
@@ -425,14 +480,14 @@ class PromptFacadeRESTTest {
 
         @Test
         void unknownPromptIs404() {
-            Response r = facade.setTools(99L, List.of(1L));
+            Response r = facade.setTools(99L, List.of(1L), GOOD_AUTH);
             assertEquals(404, r.getStatus());
             assertFalse(r.hasEntity());
         }
 
         @Test
         void missingBodyIs400AndKeepsTools() {
-            Response r = facade.setTools(10L, null);
+            Response r = facade.setTools(10L, null, GOOD_AUTH);
             assertEquals(400, r.getStatus());
             assertEquals(Map.of("error", "some tool does not exist"), r.getEntity());
             assertEquals(List.of(publicTool), stored.getTools());
@@ -440,7 +495,7 @@ class PromptFacadeRESTTest {
 
         @Test
         void unknownToolIs400AndKeepsTools() {
-            Response r = facade.setTools(10L, List.of(2L, 404L));
+            Response r = facade.setTools(10L, List.of(2L, 404L), GOOD_AUTH);
             assertEquals(400, r.getStatus());
             assertEquals(Map.of("error", "some tool does not exist"), r.getEntity());
             assertEquals(List.of(publicTool), stored.getTools());
@@ -448,14 +503,14 @@ class PromptFacadeRESTTest {
 
         @Test
         void nullToolIdIs400() {
-            Response r = facade.setTools(10L, Arrays.asList(1L, null));
+            Response r = facade.setTools(10L, Arrays.asList(1L, null), GOOD_AUTH);
             assertEquals(400, r.getStatus());
             assertEquals(List.of(publicTool), stored.getTools());
         }
 
         @Test
         void validIdsReplaceTheToolsInRequestOrder() {
-            Response r = facade.setTools(10L, List.of(2L, 1L));
+            Response r = facade.setTools(10L, List.of(2L, 1L), GOOD_AUTH);
             assertEquals(204, r.getStatus());
             assertFalse(r.hasEntity());
             assertEquals(List.of(privateTool, publicTool), stored.getTools());
@@ -463,8 +518,57 @@ class PromptFacadeRESTTest {
 
         @Test
         void emptyListRemovesAllTools() {
-            assertEquals(204, facade.setTools(10L, List.of()).getStatus());
+            assertEquals(204, facade.setTools(10L, List.of(), GOOD_AUTH).getStatus());
             assertEquals(List.of(), stored.getTools());
+        }
+
+        private Prompt storePrivatePromptOfSob() {
+            Prompt hidden = prompt(11L, "Private", true);
+            hidden.setTools(new ArrayList<>(List.of(publicTool)));
+            em.put(Prompt.class, 11L, hidden);
+            return hidden;
+        }
+
+        private void storeAliceCredentials() {
+            em.answer(q -> q.jpql.equals("named:Credentials.findUser") && "alice".equals(q.params.get("username"))
+                    ? List.of(TestSupport.credentials(2L, "alice", "alice-pw"))
+                    : List.of());
+        }
+
+        @Test
+        @DisplayName("a private prompt can only be relinked by its author")
+        void privatePromptOfAnotherUserIs403AndKeepsTools() {
+            Prompt hidden = storePrivatePromptOfSob();
+            storeAliceCredentials();
+
+            Response r = facade.setTools(11L, List.of(2L), TestSupport.basic("alice", "alice-pw"));
+
+            assertEquals(403, r.getStatus());
+            assertEquals(Map.of("error", "only the author can change the tools of a private prompt"), r.getEntity());
+            assertEquals(List.of(publicTool), hidden.getTools());
+        }
+
+        @Test
+        void privatePromptWithoutValidCredentialsIs403AndKeepsTools() {
+            Prompt hidden = storePrivatePromptOfSob();
+            Response r = facade.setTools(11L, List.of(2L), null);
+            assertEquals(403, r.getStatus());
+            assertEquals(List.of(publicTool), hidden.getTools());
+        }
+
+        @Test
+        void privatePromptIsRelinkedByItsAuthor() {
+            Prompt hidden = storePrivatePromptOfSob();
+            storeSobCredentials();
+            assertEquals(204, facade.setTools(11L, List.of(2L), GOOD_AUTH).getStatus());
+            assertEquals(List.of(privateTool), hidden.getTools());
+        }
+
+        @Test
+        void publicPromptCanBeRelinkedByAnyAuthenticatedUser() {
+            storeAliceCredentials();
+            assertEquals(204, facade.setTools(10L, List.of(2L), TestSupport.basic("alice", "alice-pw")).getStatus());
+            assertEquals(List.of(privateTool), stored.getTools());
         }
     }
 

@@ -176,7 +176,32 @@ class ToolFacadeRESTTest {
     class CreateTool {
 
         private Response create(Tool body) {
-            return facade.createTool(body, TestSupport.uriInfo(BASE));
+            return facade.createTool(body, TestSupport.uriInfo(BASE), TestSupport.basic("sob", "sob"));
+        }
+
+        @BeforeEach
+        void answerSobCredentials() {
+            em.answer(q -> q.jpql.equals("named:Credentials.findUser") && "sob".equals(q.params.get("username"))
+                    ? List.of(TestSupport.credentials(1L, "sob", "sob"))
+                    : List.of());
+        }
+
+        @Test
+        void authorOtherThanTheAuthenticatedUserIs403() {
+            em.put(Customer.class, 2L, TestSupport.customer(2L, "Alice", "alice", "alice"));
+            Tool t = newToolBody();
+            t.getAuthor().setId(2L);
+            Response r = create(t);
+            assertEquals(403, r.getStatus());
+            assertEquals(Map.of("error", "author does not match the authenticated user"), r.getEntity());
+            assertTrue(em.persisted().isEmpty());
+        }
+
+        @Test
+        void wrongPasswordCannotCreateEvenForItsOwnAuthor() {
+            Response r = facade.createTool(newToolBody(), TestSupport.uriInfo(BASE), TestSupport.basic("sob", "bad"));
+            assertEquals(403, r.getStatus());
+            assertTrue(em.persisted().isEmpty());
         }
 
         private void assertBadRequest(Response r, String message) {

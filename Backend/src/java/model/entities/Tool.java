@@ -104,6 +104,9 @@ public class Tool implements Serializable {
         this.version = version;
     }
 
+    // Accepted in POST bodies (setter) but never written in responses: the API
+    // distinguishes private resources by their reduced content, not by a flag.
+    @JsonbTransient
     public boolean isPrivate() {
         return isPrivate;
     }

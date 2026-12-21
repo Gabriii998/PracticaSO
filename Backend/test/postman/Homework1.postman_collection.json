@@ -38,7 +38,7 @@
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is text/html\", () => pm.expect(ct()).to.match(/^text\\/html/));",
                   "const inserted = (pm.response.text().match(/<pre> -> INSERT/g) || []).length;",
-                  "pm.test(\"all 13 fixture rows were inserted (fresh database)\", () => pm.expect(inserted).to.equal(13));",
+                  "pm.test(\"all 17 fixture rows were inserted (fresh database)\", () => pm.expect(inserted).to.equal(17));",
                   "pm.test(\"no insertion error\", () => pm.expect(pm.response.text()).to.not.include(\"Error inserting\"));"
                 ]
               }
@@ -169,15 +169,16 @@
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
                   "const list = pm.response.json();",
                   "pm.test(\"exactly the 3 fixture tools ordered by name\", () => pm.expect(list.map(t => t.name)).to.eql([\"reverse_text\", \"to_upper\", \"word_count\"]));",
-                  "pm.test(\"public tools are complete\", () => { pm.expect(keys(list[0])).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"private\",\"version\"]); pm.expect(keys(list[2])).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"private\",\"version\"]); });",
-                  "pm.test(\"private tool shows only id, name, author, language (+private flag)\", () => pm.expect(keys(list[1])).to.eql([\"author\",\"id\",\"language\",\"name\",\"private\"]));",
-                  "pm.test(\"private tool summary values\", () => pm.expect(list[1]).to.deep.include({ name: \"to_upper\", language: \"python\", private: true }));",
+                  "pm.test(\"public tools are complete\", () => { pm.expect(keys(list[0])).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"version\"]); pm.expect(keys(list[2])).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"version\"]); });",
+                  "pm.test(\"private tool shows only id, name, author, language\", () => pm.expect(keys(list[1])).to.eql([\"author\",\"id\",\"language\",\"name\"]));",
+                  "pm.test(\"private tool summary values\", () => pm.expect(list[1]).to.deep.include({ name: \"to_upper\", language: \"python\" }));",
                   "pm.test(\"private tool code is not leaked\", () => pm.expect(pm.response.text()).to.not.include(\"text.upper()\"));",
                   "pm.test(\"authors are customers without credentials\", () => list.forEach(t => pm.expect(keys(t.author)).to.eql([\"email\",\"id\",\"name\",\"username\"])));",
                   "pm.test(\"authors are the fixture owners\", () => pm.expect(list.map(t => t.author.username)).to.eql([need(\"aliceUser\"), need(\"sobUser\"), need(\"sobUser\")]));",
                   "pm.collectionVariables.set(\"reverseTextId\", list[0].id);",
                   "pm.collectionVariables.set(\"toUpperId\", list[1].id);",
-                  "pm.collectionVariables.set(\"wordCountId\", list[2].id);"
+                  "pm.collectionVariables.set(\"wordCountId\", list[2].id);",
+                  "pm.test(\"private flag is not exposed (list)\", () => [].concat(pm.response.json()).forEach(o => pm.expect(o).to.not.have.property(\"private\")));"
                 ]
               }
             }
@@ -340,9 +341,10 @@
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
                   "const t = pm.response.json();",
-                  "pm.test(\"complete tool\", () => pm.expect(keys(t)).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"private\",\"version\"]));",
-                  "pm.test(\"fixture values\", () => pm.expect(t).to.deep.include({ id: Number(need(\"wordCountId\")), name: \"word_count\", description: \"Counts the words of a text\", language: \"python\", version: \"1.0\", private: false, code: \"def word_count(text):\\n    return len(text.split())\" }));",
-                  "pm.test(\"author is sob\", () => pm.expect(t.author.id).to.equal(Number(need(\"sobId\"))));"
+                  "pm.test(\"complete tool\", () => pm.expect(keys(t)).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"version\"]));",
+                  "pm.test(\"fixture values\", () => pm.expect(t).to.deep.include({ id: Number(need(\"wordCountId\")), name: \"word_count\", description: \"Counts the words of a text\", language: \"python\", version: \"1.0\", code: \"def word_count(text):\\n    return len(text.split())\" }));",
+                  "pm.test(\"author is sob\", () => pm.expect(t.author.id).to.equal(Number(need(\"sobId\"))));",
+                  "pm.test(\"private flag is not exposed (public tool)\", () => [].concat(pm.response.json()).forEach(o => pm.expect(o).to.not.have.property(\"private\")));"
                 ]
               }
             }
@@ -489,8 +491,9 @@
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
                   "const t = pm.response.json();",
-                  "pm.test(\"complete tool\", () => pm.expect(keys(t)).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"private\",\"version\"]));",
-                  "pm.test(\"private code is returned\", () => pm.expect(t).to.deep.include({ name: \"to_upper\", private: true, code: \"def to_upper(text):\\n    return text.upper()\" }));"
+                  "pm.test(\"complete tool\", () => pm.expect(keys(t)).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"version\"]));",
+                  "pm.test(\"private code is returned\", () => pm.expect(t).to.deep.include({ name: \"to_upper\", code: \"def to_upper(text):\\n    return text.upper()\" }));",
+                  "pm.test(\"private flag is not exposed (private tool as sob)\", () => [].concat(pm.response.json()).forEach(o => pm.expect(o).to.not.have.property(\"private\")));"
                 ]
               }
             }
@@ -614,12 +617,14 @@
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
                   "const list = pm.response.json();",
                   "pm.test(\"exactly the 2 fixture prompts ordered by title\", () => pm.expect(list.map(p => p.title)).to.eql([\"Code review\", \"Summarize text\"]));",
-                  "pm.test(\"private prompt shows only id, title, author, creationDate (+private flag)\", () => pm.expect(keys(list[0])).to.eql([\"author\",\"creationDate\",\"id\",\"private\",\"title\"]));",
-                  "pm.test(\"public prompt is complete and has no tools\", () => pm.expect(keys(list[1])).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"private\",\"tags\",\"template\",\"title\"]));",
+                  "pm.test(\"private prompt shows only id, title, author, creationDate\", () => pm.expect(keys(list[0])).to.eql([\"author\",\"creationDate\",\"id\",\"title\"]));",
+                  "pm.test(\"public prompt is complete and has no tools\", () => pm.expect(keys(list[1])).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"tags\",\"template\",\"title\"]));",
                   "pm.test(\"private template is not leaked\", () => pm.expect(pm.response.text()).to.not.include(\"list its problems\"));",
-                  "pm.test(\"public prompt values\", () => pm.expect(list[1]).to.deep.include({ description: \"Summarizes a text in a few sentences\", template: \"Summarize the following text: {{text}}\", private: false, tags: [\"text\"] }));",
+                  "pm.test(\"public prompt values\", () => pm.expect(list[1]).to.deep.include({ description: \"Summarizes a text in a few sentences\", template: \"Summarize the following text: {{text}}\", tags: [\"text\"] }));",
                   "pm.collectionVariables.set(\"codeReviewId\", list[0].id);",
-                  "pm.collectionVariables.set(\"summarizeId\", list[1].id);"
+                  "pm.collectionVariables.set(\"summarizeId\", list[1].id);",
+                  "pm.test(\"private flag is not exposed (list)\", () => [].concat(pm.response.json()).forEach(o => pm.expect(o).to.not.have.property(\"private\")));",
+                  "pm.test(\"private prompt exposes neither description nor tags\", () => { pm.expect(list[0]).to.not.have.property(\"description\"); pm.expect(list[0]).to.not.have.property(\"tags\"); });"
                 ]
               }
             }
@@ -661,7 +666,7 @@
           }
         },
         {
-          "name": "GET /prompt?tag=code returns the private summary",
+          "name": "GET /prompt?tag=code is empty: private prompts never match a tag filter",
           "event": [
             {
               "listen": "test",
@@ -673,9 +678,8 @@
                   "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
-                  "const list = pm.response.json();",
-                  "pm.test(\"only Code review\", () => pm.expect(list.map(p => p.id)).to.eql([Number(need(\"codeReviewId\"))]));",
-                  "pm.test(\"still reduced\", () => pm.expect(keys(list[0])).to.eql([\"author\",\"creationDate\",\"id\",\"private\",\"title\"]));"
+                  "pm.test(\"empty list: the private Code review prompt is not found by its tag\", () => pm.expect(pm.response.json()).to.eql([]));",
+                  "pm.test(\"nothing about the private prompt in the body\", () => pm.expect(pm.response.text()).to.not.include(\"Code review\"));"
                 ]
               }
             }
@@ -784,10 +788,12 @@
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
                   "const p = pm.response.json();",
-                  "pm.test(\"complete prompt without tools\", () => pm.expect(keys(p)).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"private\",\"tags\",\"template\",\"title\"]));",
-                  "pm.test(\"fixture values\", () => pm.expect(p).to.deep.include({ id: Number(need(\"summarizeId\")), title: \"Summarize text\", template: \"Summarize the following text: {{text}}\", private: false, tags: [\"text\"] }));",
+                  "pm.test(\"complete prompt without tools\", () => pm.expect(keys(p)).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"tags\",\"template\",\"title\"]));",
+                  "pm.test(\"fixture values\", () => pm.expect(p).to.deep.include({ id: Number(need(\"summarizeId\")), title: \"Summarize text\", template: \"Summarize the following text: {{text}}\", tags: [\"text\"] }));",
                   "pm.test(\"author is sob without credentials\", () => { pm.expect(keys(p.author)).to.eql([\"email\",\"id\",\"name\",\"username\"]); pm.expect(p.author.id).to.equal(Number(need(\"sobId\"))); });",
-                  "pm.test(\"creationDate is a date\", () => pm.expect(Date.parse(p.creationDate.replace(/\\[.*\\]$/, \"\"))).to.not.be.NaN);"
+                  "pm.test(\"creationDate is a date\", () => pm.expect(Date.parse(p.creationDate.replace(/\\[.*\\]$/, \"\"))).to.not.be.NaN);",
+                  "pm.test(\"private flag is not exposed (public prompt)\", () => [].concat(pm.response.json()).forEach(o => pm.expect(o).to.not.have.property(\"private\")));",
+                  "pm.test(\"public prompt exposes description and tags\", () => { pm.expect(p.description).to.equal(\"Summarizes a text in a few sentences\"); pm.expect(p.tags).to.eql([\"text\"]); });"
                 ]
               }
             }
@@ -872,8 +878,9 @@
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
                   "const p = pm.response.json();",
-                  "pm.test(\"complete prompt\", () => pm.expect(keys(p)).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"private\",\"tags\",\"template\",\"title\"]));",
-                  "pm.test(\"private values\", () => pm.expect(p).to.deep.include({ title: \"Code review\", private: true, template: \"Review this code and list its problems: {{code}}\", tags: [\"code\"] }));"
+                  "pm.test(\"complete prompt\", () => pm.expect(keys(p)).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"tags\",\"template\",\"title\"]));",
+                  "pm.test(\"private values\", () => pm.expect(p).to.deep.include({ title: \"Code review\", template: \"Review this code and list its problems: {{code}}\", tags: [\"code\"] }));",
+                  "pm.test(\"private flag is not exposed (private prompt as sob)\", () => [].concat(pm.response.json()).forEach(o => pm.expect(o).to.not.have.property(\"private\")));"
                 ]
               }
             }
@@ -968,8 +975,8 @@
                   "pm.test(\"exactly the 2 linked tools\", () => pm.expect(list.map(t => t.id).sort((a, b) => a - b)).to.eql([Number(need(\"wordCountId\")), Number(need(\"toUpperId\"))].sort((a, b) => a - b)));",
                   "const wc = list.find(t => t.id === Number(need(\"wordCountId\")));",
                   "const up = list.find(t => t.id === Number(need(\"toUpperId\")));",
-                  "pm.test(\"public tool complete\", () => pm.expect(keys(wc)).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"private\",\"version\"]));",
-                  "pm.test(\"private tool reduced\", () => { pm.expect(keys(up)).to.eql([\"author\",\"id\",\"language\",\"name\",\"private\"]); pm.expect(up.private).to.equal(true); });"
+                  "pm.test(\"public tool complete\", () => pm.expect(keys(wc)).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"version\"]));",
+                  "pm.test(\"private tool reduced\", () => pm.expect(keys(up)).to.eql([\"author\",\"id\",\"language\",\"name\"]));"
                 ]
               }
             }
@@ -998,7 +1005,7 @@
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
                   "const list = pm.response.json();",
                   "pm.test(\"2 tools\", () => pm.expect(list).to.have.lengthOf(2));",
-                  "pm.test(\"all complete\", () => list.forEach(t => pm.expect(keys(t)).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"private\",\"version\"])));"
+                  "pm.test(\"all complete\", () => list.forEach(t => pm.expect(keys(t)).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"version\"])));"
                 ]
               }
             }
@@ -1732,6 +1739,59 @@
           }
         },
         {
+          "name": "POST /tool by alice naming sob as author is 403 (no impersonation)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"author does not match the authenticated user\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"author does not match the authenticated user\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{aliceUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{alicePassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"impersonated_tool\",\n  \"code\": \"def f():\\n    pass\",\n  \"author\": {\n    \"id\": {{sobId}}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tool"
+          }
+        },
+        {
           "name": "POST /tool creates a tool (server id, date and default language)",
           "event": [
             {
@@ -1802,8 +1862,8 @@
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
                   "const t = pm.response.json();",
-                  "pm.test(\"complete tool\", () => pm.expect(keys(t)).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"private\",\"version\"]));",
-                  "pm.test(\"stored values\", () => pm.expect(t).to.deep.include({ id: Number(need(\"newToolId\")), name: \"slugify\", description: \"Turns a title into a slug\", code: \"def slugify(s):\\n    return s.lower().replace(' ', '-')\", version: \"0.3\", private: false }));",
+                  "pm.test(\"complete tool\", () => pm.expect(keys(t)).to.eql([\"author\",\"code\",\"creationDate\",\"description\",\"id\",\"language\",\"name\",\"version\"]));",
+                  "pm.test(\"stored values\", () => pm.expect(t).to.deep.include({ id: Number(need(\"newToolId\")), name: \"slugify\", description: \"Turns a title into a slug\", code: \"def slugify(s):\\n    return s.lower().replace(' ', '-')\", version: \"0.3\" }));",
                   "pm.test(\"language defaults to python\", () => pm.expect(t.language).to.equal(\"python\"));",
                   "pm.test(\"author is the referenced customer\", () => pm.expect(t.author).to.eql({ id: Number(need(\"sobId\")), name: \"SOB test user\", email: \"sob@example.com\", username: need(\"sobUser\") }));",
                   "pm.test(\"creation date is the server's, not the client's\", () => pm.expect(t.creationDate).to.not.include(\"2001-01-01\"));"
@@ -1890,7 +1950,7 @@
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
                   "const list = pm.response.json();",
                   "pm.test(\"alice's two javascript tools by name\", () => pm.expect(list.map(t => t.id)).to.eql([Number(need(\"alicePrivateToolId\")), Number(need(\"reverseTextId\"))]));",
-                  "pm.test(\"new private tool is reduced\", () => pm.expect(keys(list[0])).to.eql([\"author\",\"id\",\"language\",\"name\",\"private\"]));"
+                  "pm.test(\"new private tool is reduced\", () => pm.expect(keys(list[0])).to.eql([\"author\",\"id\",\"language\",\"name\"]));"
                 ]
               }
             }
@@ -1927,6 +1987,48 @@
             "header": [],
             "auth": {
               "type": "noauth"
+            },
+            "url": "{{baseUrl}}/tool"
+          }
+        },
+        {
+          "name": "GET /tool as alice still reduces private tools",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const priv = pm.response.json().filter(t => [\"minify_js\", \"to_upper\"].includes(t.name));",
+                  "pm.test(\"both private tools are listed\", () => pm.expect(priv.map(t => t.name)).to.eql([\"minify_js\", \"to_upper\"]));",
+                  "pm.test(\"private tools are reduced for an authenticated non-owner too\", () => priv.forEach(t => pm.expect(keys(t)).to.eql([\"author\",\"id\",\"language\",\"name\"])));",
+                  "pm.test(\"no private code in the body\", () => { const t = pm.response.text(); pm.expect(t).to.not.include(\"text.upper()\"); pm.expect(t).to.not.include(\"function minify\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{aliceUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{alicePassword}}",
+                  "type": "string"
+                }
+              ]
             },
             "url": "{{baseUrl}}/tool"
           }
@@ -2446,6 +2548,59 @@
           }
         },
         {
+          "name": "POST /prompt by alice naming sob as author is 403 (no impersonation)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"author does not match the authenticated user\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"author does not match the authenticated user\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{aliceUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{alicePassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Impersonated prompt\",\n  \"template\": \"Written as <who>\",\n  \"author\": {\n    \"id\": {{sobId}}\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt"
+          }
+        },
+        {
           "name": "POST /prompt with an unknown tool is 400",
           "event": [
             {
@@ -2489,6 +2644,59 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"title\": \"Translate to Catalan\",\n  \"description\": \"Translates a text\",\n  \"template\": \"Translate into Catalan: <text>\",\n  \"tags\": [\n    \"language\",\n    \"text\"\n  ],\n  \"author\": {\n    \"id\": {{sobId}}\n  },\n  \"tools\": [\n    {\n      \"id\": {{wordCountId}}\n    },\n    {\n      \"id\": 987654321\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt"
+          }
+        },
+        {
+          "name": "POST /prompt with a tag outside the catalog is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body is exactly {\\\"error\\\": \\\"some tag does not exist\\\"}\", () => pm.expect(pm.response.json()).to.eql({ error: \"some tag does not exist\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Translate to Catalan\",\n  \"description\": \"Translates a text\",\n  \"template\": \"Translate into Catalan: <text>\",\n  \"tags\": [\n    \"language\",\n    \"no-such-tag\"\n  ],\n  \"author\": {\n    \"id\": {{sobId}}\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2622,8 +2830,8 @@
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
                   "const p = pm.response.json();",
-                  "pm.test(\"complete prompt without tools\", () => pm.expect(keys(p)).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"private\",\"tags\",\"template\",\"title\"]));",
-                  "pm.test(\"stored values\", () => pm.expect(p).to.deep.include({ id: Number(need(\"newPromptId\")), title: \"Translate to Catalan\", description: \"Translates a text\", template: \"Translate into Catalan: <text>\", private: false }));",
+                  "pm.test(\"complete prompt without tools\", () => pm.expect(keys(p)).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"tags\",\"template\",\"title\"]));",
+                  "pm.test(\"stored values\", () => pm.expect(p).to.deep.include({ id: Number(need(\"newPromptId\")), title: \"Translate to Catalan\", description: \"Translates a text\", template: \"Translate into Catalan: <text>\" }));",
                   "pm.test(\"tags stored\", () => pm.expect([...p.tags].sort()).to.eql([\"language\", \"text\"]));",
                   "pm.test(\"author stored\", () => pm.expect(p.author.id).to.equal(Number(need(\"sobId\"))));"
                 ]
@@ -2760,7 +2968,7 @@
                   "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
-                  "pm.test(\"stored private prompt\", () => pm.expect(pm.response.json()).to.deep.include({ title: \"Aardvark notes\", template: \"Notes about <topic>\", private: true, tags: [\"notes\"] }));"
+                  "pm.test(\"stored private prompt\", () => pm.expect(pm.response.json()).to.deep.include({ title: \"Aardvark notes\", template: \"Notes about <topic>\", tags: [\"notes\"] }));"
                 ]
               }
             }
@@ -2801,7 +3009,7 @@
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
                   "const list = pm.response.json();",
                   "pm.test(\"rejected POSTs stored nothing; order by title\", () => pm.expect(list.map(p => p.title)).to.eql([\"Aardvark notes\", \"Code review\", \"Summarize text\", \"Translate to Catalan\"]));",
-                  "pm.test(\"private prompts reduced, public complete\", () => { pm.expect(keys(list[0])).to.eql([\"author\",\"creationDate\",\"id\",\"private\",\"title\"]); pm.expect(keys(list[1])).to.eql([\"author\",\"creationDate\",\"id\",\"private\",\"title\"]); pm.expect(keys(list[2])).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"private\",\"tags\",\"template\",\"title\"]); pm.expect(keys(list[3])).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"private\",\"tags\",\"template\",\"title\"]); });"
+                  "pm.test(\"private prompts reduced, public complete\", () => { pm.expect(keys(list[0])).to.eql([\"author\",\"creationDate\",\"id\",\"title\"]); pm.expect(keys(list[1])).to.eql([\"author\",\"creationDate\",\"id\",\"title\"]); pm.expect(keys(list[2])).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"tags\",\"template\",\"title\"]); pm.expect(keys(list[3])).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"tags\",\"template\",\"title\"]); });"
                 ]
               }
             }
@@ -2840,6 +3048,142 @@
               "type": "noauth"
             },
             "url": "{{baseUrl}}/prompt?tag=text"
+          }
+        },
+        {
+          "name": "GET /prompt?tag=language after creation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"only the new prompt carries language\", () => pm.expect(pm.response.json().map(p => p.title)).to.eql([\"Translate to Catalan\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt?tag=language"
+          }
+        },
+        {
+          "name": "GET /prompt?tag=notes does not reveal the private prompt that carries it",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"empty list: Aardvark notes is private, so its tag is not searchable\", () => pm.expect(pm.response.json()).to.eql([]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/prompt?tag=notes"
+          }
+        },
+        {
+          "name": "GET /prompt?tag=notes as alice is also empty",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"empty list even for an authenticated non-owner\", () => pm.expect(pm.response.json()).to.eql([]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{aliceUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{alicePassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/prompt?tag=notes"
+          }
+        },
+        {
+          "name": "GET /prompt as alice still reduces private prompts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "const list = pm.response.json();",
+                  "const priv = list.filter(p => [\"Aardvark notes\", \"Code review\"].includes(p.title));",
+                  "pm.test(\"both private prompts are listed\", () => pm.expect(priv.map(p => p.title)).to.eql([\"Aardvark notes\", \"Code review\"]));",
+                  "pm.test(\"private prompts are reduced for an authenticated non-owner too\", () => priv.forEach(p => pm.expect(keys(p)).to.eql([\"author\",\"creationDate\",\"id\",\"title\"])));",
+                  "pm.test(\"no private template or tag in the body\", () => { const t = pm.response.text(); pm.expect(t).to.not.include(\"Notes about\"); pm.expect(t).to.not.include(\"list its problems\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{aliceUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{alicePassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/prompt"
           }
         }
       ]
@@ -3187,6 +3531,59 @@
             "body": {
               "mode": "raw",
               "raw": "[\"abc\"]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/prompt/{{privatePromptId}}/tools"
+          }
+        },
+        {
+          "name": "PUT /prompt/{private}/tools by alice (not the author) is 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ct = () => (pm.response.headers.get(\"Content-Type\") || \"\");",
+                  "const keys = o => Object.keys(o).sort();",
+                  "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
+                  "pm.test(\"error body names the rule\", () => pm.expect(pm.response.json()).to.eql({ error: \"only the author can change the tools of a private prompt\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{aliceUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{alicePassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[{{wordCountId}}]",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3599,7 +3996,7 @@
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
                   "const list = pm.response.json();",
                   "pm.test(\"only the newly linked tool\", () => pm.expect(list.map(t => t.id)).to.eql([Number(need(\"alicePrivateToolId\"))]));",
-                  "pm.test(\"reduced\", () => pm.expect(keys(list[0])).to.eql([\"author\",\"id\",\"language\",\"name\",\"private\"]));"
+                  "pm.test(\"reduced\", () => pm.expect(keys(list[0])).to.eql([\"author\",\"id\",\"language\",\"name\"]));"
                 ]
               }
             }

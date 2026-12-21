@@ -1,16 +1,19 @@
 package model.entities;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.stream.Collectors;
 import jakarta.json.bind.annotation.JsonbTransient;
 import jakarta.json.bind.annotation.JsonbTypeDeserializer;
 import jakarta.persistence.Column;
-import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
@@ -40,8 +43,15 @@ public class Prompt implements Serializable {
 
     private boolean isPrivate;
 
-    @ElementCollection
-    private List<String> tags;
+    // Owning side of Prompt N-M Tag: defines the join table PROMPT_TAG.
+    @ManyToMany
+    @JoinTable(
+        name = "PROMPT_TAG",
+        joinColumns = @JoinColumn(name = "PROMPT_ID"),
+        inverseJoinColumns = @JoinColumn(name = "TAG_ID")
+    )
+    @JsonbTransient
+    private List<Tag> tagEntities;
 
     @Temporal(TemporalType.TIMESTAMP)
     private Date creationDate;
@@ -86,6 +96,9 @@ public class Prompt implements Serializable {
         this.template = template;
     }
 
+    // Accepted in POST bodies (setter) but never written in responses: the API
+    // distinguishes private resources by their reduced content, not by a flag.
+    @JsonbTransient
     public boolean isPrivate() {
         return isPrivate;
     }
@@ -96,12 +109,33 @@ public class Prompt implements Serializable {
         this.isPrivate = isPrivate;
     }
 
+    /** JSON view of the tags: a list of tag codes, e.g. ["text", "code"]. */
     public List<String> getTags() {
-        return tags;
+        return tagEntities == null ? null
+                : tagEntities.stream().map(Tag::getCode).collect(Collectors.toList());
     }
 
-    public void setTags(List<String> tags) {
-        this.tags = tags;
+    /** Builds detached Tag stubs from the codes; the facade resolves them against the catalog. */
+    public void setTags(List<String> codes) {
+        if (codes == null) {
+            tagEntities = null;
+            return;
+        }
+        tagEntities = new ArrayList<>();
+        for (String code : codes) {
+            Tag tag = new Tag();
+            tag.setCode(code);
+            tagEntities.add(tag);
+        }
+    }
+
+    @JsonbTransient
+    public List<Tag> getTagEntities() {
+        return tagEntities;
+    }
+
+    public void setTagEntities(List<Tag> tagEntities) {
+        this.tagEntities = tagEntities;
     }
 
     public Date getCreationDate() {

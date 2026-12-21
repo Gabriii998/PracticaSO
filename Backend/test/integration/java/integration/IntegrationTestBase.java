@@ -59,7 +59,7 @@ public abstract class IntegrationTestBase {
     }
 
     private static final String[] TABLES = {
-        "PROMPT_TOOL", "PROMPT_TAGS", "PROMPT", "TOOL", "CUSTOMER", "CREDENTIALS"
+        "PROMPT_TOOL", "PROMPT_TAG", "PROMPT", "TAG", "TOOL", "CUSTOMER", "CREDENTIALS"
     };
 
     @AfterEach
@@ -161,8 +161,19 @@ public abstract class IntegrationTestBase {
                 + " VALUES (?, ?, ?, ?, ?, ?, ?)",
                 id, title, "about " + title, "Template of " + title + " {{x}}", isPrivate ? 1 : 0, SEEDED_AT, authorId);
         for (String tag : tags) {
-            exec("INSERT INTO PROMPT_TAGS (PROMPT_ID, TAGS) VALUES (?, ?)", id, tag);
+            exec("INSERT INTO PROMPT_TAG (PROMPT_ID, TAG_ID) VALUES (?, ?)", id, seedTag(tag));
         }
+        return id;
+    }
+
+    /** Returns the id of the catalog tag with this code, inserting it when it is not there yet. */
+    protected long seedTag(String code) throws SQLException {
+        List<Object> existing = row("SELECT ID FROM TAG WHERE CODE = ?", code);
+        if (!existing.isEmpty()) {
+            return ((Number) existing.get(0)).longValue();
+        }
+        long id = nextId("TAG_GEN");
+        exec("INSERT INTO TAG (ID, CODE) VALUES (?, ?)", id, code);
         return id;
     }
 

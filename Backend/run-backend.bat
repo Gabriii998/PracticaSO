@@ -4,7 +4,7 @@ setlocal EnableExtensions
 rem Starts Derby and GlassFish, creates the database if needed, and deploys this project.
 set "PROJECT_DIR=%~dp0"
 if not defined DERBY_HOME set "DERBY_HOME=%USERPROFILE%\AppData\Roaming\NetBeans\Derby"
-set "DB_NAME=homework1"
+set "DB_NAME=sob_grup_65"
 set "DB_USER=root"
 set "DB_PASSWORD=root"
 set "DOMAIN_NAME=glassfish6"
@@ -88,7 +88,7 @@ if errorlevel 1 (
 )
 
 echo === Creando la base de datos si no existe ===
-set "IJ_FILE=%TEMP%\sob-create-homework1-%RANDOM%.sql"
+set "IJ_FILE=%TEMP%\sob-create-sob_grup_65-%RANDOM%.sql"
 > "%IJ_FILE%" echo connect 'jdbc:derby://localhost:1527/%DB_NAME%;create=true;user=%DB_USER%;password=%DB_PASSWORD%';
 >>"%IJ_FILE%" echo exit;
 set "DERBY_CP=%DERBY_BIN%\..\lib\*"
