@@ -92,6 +92,8 @@ parameter.
 | Method and path | Auth | Responses |
 |---|---|---|
 | `GET /prompt?author=&tag=` | no | 200, list ordered by title (`tag` never matches private prompts) |
+| `GET /prompt?author=&tag=&page=&size=` | no | 200 one page + `X-Total-Count`, 400 |
+| `GET /prompt/tags` | no | 200, distinct tag codes of public prompts, sorted |
 | `GET /prompt/{id}` | only if private | 200, 401, 404 |
 | `POST /prompt` | `@Secured` | 201 + `Location` + `{"id":n}`, 400, 403 |
 | `GET /prompt/{id}/tools` | only if private | 200, 204 if it has no tools, 401, 404 |
@@ -101,6 +103,7 @@ parameter.
 | `POST /tool` | `@Secured` | 201 + `Location` + `{"id":n}`, 400, 403 |
 | `GET /customer` | no | 200 |
 | `GET /customer/{id}` | no | 200 with `_links`, 404 |
+| `GET /customer/me` | `@Secured` | 200, 401, 403, 404, 400 (malformed header) |
 
 Contract rules:
 
@@ -109,6 +112,10 @@ Contract rules:
 - **Private resources in lists**: always returned, but reduced. Prompt: `id`,
   `title`, `author`, `creationDate`. Tool: `id`, `name`, `author`, `language`.
   This does not depend on whether the client is authenticated.
+- **Pagination** (practice 2): `page` (>= 1, default 1) and `size` (1..50,
+  default 9). Sending either one paginates (ordered by title, then id) and adds
+  `X-Total-Count`. Without both, the whole list is returned, with no header.
+  Reduced private items always carry `"private": true`.
 - **No leaks through filters**: the `tag` filter only looks at **public**
   prompts (`AND p.isPrivate = false` in the JPQL), for anonymous and
   authenticated callers alike. A private prompt is listed without
@@ -130,8 +137,8 @@ Contract rules:
   included: request them at `/prompt/{id}/tools`.
 - **Tool JSON** (responses): `id`, `name`, `description`, `language`, `code`,
   `version`, `creationDate`, `author`.
-- **`private` is input-only**: POST bodies may carry `"private": true|false`,
-  but responses never contain it (`@JsonbTransient` on `isPrivate()`); a client
+- **`private` is input-only** (except in reduced list items, see above): POST
+  bodies may carry `"private": true|false`, but other responses never contain it (`@JsonbTransient` on `isPrivate()`); a client
   recognises a private resource by its reduced content.
 - **`PUT /prompt/{id}/tools`**: any authenticated user may relink a public
   prompt; if the prompt is **private**, the authenticated user must be its
@@ -139,6 +146,11 @@ Contract rules:
   private prompt"}` and nothing changes (checked after the 404 and before
   validating the tool ids).
 - **Customer JSON**: `id`, `name`, `email`, `username`. Never the password.
+- **`GET /customer/me`** (practice 2): the customer behind the Basic
+  credentials, same JSON as above without `_links`; the frontend uses it to
+  verify a login. The password is checked again in full, so one that only
+  matches up to a `:` (which the filter would accept) gives `401`. `404` if
+  the credentials have no customer.
 - **POST**: the author arrives as `"author": {"id": n}`, tools as
   `"tools": [{"id": n}]` and tags as `"tags": ["code"]` (codes of the Tag
   catalog; duplicates are collapsed; an unknown or blank code gives
@@ -202,6 +214,7 @@ Assignment options not implemented: `PUT /prompt/{id}`, `PUT /tool/{id}`,
 
 ## 8. Initial data (`web/install.jsp`)
 
+- Also seeds 10 demo prompts so the catalog has two pages.
 - Run once after each deployment; a second run fails because of a duplicate
   key in `CREDENTIALS`.
 - Each `INSERT` has an explicit column list and requests the ID with
@@ -242,3 +255,9 @@ redeploy runs `ant clean`, which deletes `build/test`.
 3. Open `http://localhost:8080/Homework1/install.jsp` once.
 4. Run the Postman collection as specified in `test/TEST.md`, or the whole
    batch with `test\postman\run-postman.bat` (it also does steps 1 and 3).
+
+## Known authentication limitations (`RESTRequestFilter`)
+
+- Passwords containing `:` and non-ASCII usernames or passwords cannot log in from the Frontend.
+- Some `@Secured` routes accept `user:password:anything`; `GET /customer/me` re-checks the full password.
+- `GET /customer/me` returns `400` for a malformed `Authorization` header.

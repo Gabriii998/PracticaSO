@@ -1,6 +1,7 @@
 # NetBeans and Ant generated output
 **/build/
 **/dist/
+**/target/
 **/nbproject/private/
 
 # Local Derby files and logs

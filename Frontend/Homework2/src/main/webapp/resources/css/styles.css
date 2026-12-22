@@ -1,0 +1,121 @@
+/* Mobile first: these rules are the phone layout; the media queries widen it. */
+
+/* Navbar: the greeting and Logout wrap under the brand on narrow phones. */
+.navbar-user {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .5rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.filter-bar {
+    display: grid;
+    gap: .75rem;
+}
+
+.filter-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .5rem;
+}
+
+/* Phones: one compact list, rows separated by a line. */
+.prompt-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+}
+
+.prompt-item {
+    display: flex;
+    flex-direction: column;
+    gap: .35rem;
+    padding: .75rem;
+    overflow-wrap: anywhere;
+}
+
+.prompt-item + .prompt-item {
+    border-top: 1px solid var(--bs-border-color);
+}
+
+.prompt-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: .5rem;
+}
+
+.prompt-title {
+    text-decoration: none;
+}
+
+.prompt-title:hover {
+    text-decoration: underline;
+}
+
+.prompt-description {
+    margin: 0;
+    font-size: .9rem;
+}
+
+.prompt-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .35rem;
+    margin-top: auto;
+    font-size: .8rem;
+    color: var(--bs-secondary-color);
+}
+
+.visibility {
+    flex-shrink: 0;
+    padding: .1rem .5rem;
+    border-radius: 1rem;
+    font-size: .75rem;
+}
+
+.visibility-public {
+    background: var(--bs-success-bg-subtle);
+    color: var(--bs-success-text-emphasis);
+}
+
+.visibility-private {
+    background: var(--bs-warning-bg-subtle);
+    color: var(--bs-warning-text-emphasis);
+}
+
+/* Tablets: two columns of cards. */
+@media (min-width: 768px) {
+    .filter-bar {
+        grid-template-columns: 1fr 1fr auto;
+        align-items: end;
+    }
+
+    .prompt-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+        border: 0;
+    }
+
+    .prompt-item,
+    .prompt-item + .prompt-item {
+        padding: 1rem;
+        border: 1px solid var(--bs-border-color);
+        border-radius: var(--bs-border-radius);
+    }
+}
+
+/* Desktop: 3x3 grid. */
+@media (min-width: 992px) {
+    .prompt-list {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}

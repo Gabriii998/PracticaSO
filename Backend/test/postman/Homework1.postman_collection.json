@@ -147,6 +147,137 @@
             },
             "url": "{{baseUrl}}/customer/abc"
           }
+        },
+        {
+          "name": "GET /customer/me as sob",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"content type is application/json\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json/));",
+                  "const me = pm.response.json();",
+                  "pm.test(\"exactly id, name, email, username\", () => pm.expect(Object.keys(me).sort()).to.eql([\"email\",\"id\",\"name\",\"username\"]));",
+                  "pm.test(\"is sob\", () => { pm.expect(me.username).to.eql(pm.environment.get(\"sobUser\")); pm.expect(me.id).to.be.a(\"number\"); });",
+                  "pm.test(\"no password\", () => pm.expect(pm.response.text()).to.not.match(/password/i));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{sobPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/customer/me"
+          }
+        },
+        {
+          "name": "GET /customer/me without credentials is 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"asks for Basic credentials\", () => pm.expect(pm.response.headers.get(\"WWW-Authenticate\")).to.eql('Basic realm=\"Homework1\"'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/customer/me"
+          }
+        },
+        {
+          "name": "GET /customer/me with an unknown user is 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"asks for Basic credentials\", () => pm.expect(pm.response.headers.get(\"WWW-Authenticate\")).to.eql('Basic realm=\"Homework1\"'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "nobody",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "x",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/customer/me"
+          }
+        },
+        {
+          "name": "GET /customer/me with a wrong password is 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{sobUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "wrong",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/customer/me"
+          }
         }
       ]
     },
@@ -616,15 +747,19 @@
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
                   "const list = pm.response.json();",
-                  "pm.test(\"exactly the 2 fixture prompts ordered by title\", () => pm.expect(list.map(p => p.title)).to.eql([\"Code review\", \"Summarize text\"]));",
-                  "pm.test(\"private prompt shows only id, title, author, creationDate\", () => pm.expect(keys(list[0])).to.eql([\"author\",\"creationDate\",\"id\",\"title\"]));",
-                  "pm.test(\"public prompt is complete and has no tools\", () => pm.expect(keys(list[1])).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"tags\",\"template\",\"title\"]));",
+                  "pm.test(\"the 12 seeded prompts ordered by title\", () => pm.expect(list.map(p => p.title)).to.eql([\"Bug report template\", \"Code review\", \"Commit message writer\", \"Email polisher\", \"Explain like I am five\", \"Flashcard generator\", \"Interview practice\", \"Meeting minutes\", \"Regex helper\", \"SQL query explainer\", \"Summarize text\", \"Translate to Spanish\"]));",
+                  "const codeReview = list.find(p => p.title === \"Code review\");",
+                  "const summarize = list.find(p => p.title === \"Summarize text\");",
+                  "pm.test(\"private prompt shows only id, title, author, creationDate and the flag\", () => pm.expect(keys(codeReview)).to.eql([\"author\", \"creationDate\", \"id\", \"private\", \"title\"]));",
+                  "pm.test(\"public prompt is complete and has no tools\", () => pm.expect(keys(summarize)).to.eql([\"author\", \"creationDate\", \"description\", \"id\", \"tags\", \"template\", \"title\"]));",
                   "pm.test(\"private template is not leaked\", () => pm.expect(pm.response.text()).to.not.include(\"list its problems\"));",
-                  "pm.test(\"public prompt values\", () => pm.expect(list[1]).to.deep.include({ description: \"Summarizes a text in a few sentences\", template: \"Summarize the following text: {{text}}\", tags: [\"text\"] }));",
-                  "pm.collectionVariables.set(\"codeReviewId\", list[0].id);",
-                  "pm.collectionVariables.set(\"summarizeId\", list[1].id);",
-                  "pm.test(\"private flag is not exposed (list)\", () => [].concat(pm.response.json()).forEach(o => pm.expect(o).to.not.have.property(\"private\")));",
-                  "pm.test(\"private prompt exposes neither description nor tags\", () => { pm.expect(list[0]).to.not.have.property(\"description\"); pm.expect(list[0]).to.not.have.property(\"tags\"); });"
+                  "pm.test(\"public prompt values\", () => pm.expect(summarize).to.deep.include({ description: \"Summarizes a text in a few sentences\", template: \"Summarize the following text: {{text}}\", tags: [\"text\"] }));",
+                  "pm.collectionVariables.set(\"codeReviewId\", codeReview.id);",
+                  "pm.collectionVariables.set(\"summarizeId\", summarize.id);",
+                  "pm.collectionVariables.set(\"sobLastPromptId\", list.find(p => p.title === \"SQL query explainer\").id);",
+                  "pm.collectionVariables.set(\"aliceLastPromptId\", list.find(p => p.title === \"Translate to Spanish\").id);",
+                  "pm.test(\"private flag only on reduced prompts\", () => pm.response.json().forEach(o => pm.expect(o.private).to.eql(o.template === undefined ? true : undefined)));",
+                  "pm.test(\"private prompt exposes neither description nor tags\", () => { pm.expect(codeReview).to.not.have.property(\"description\"); pm.expect(codeReview).to.not.have.property(\"tags\"); });"
                 ]
               }
             }
@@ -651,7 +786,7 @@
                   "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
-                  "pm.test(\"only the prompt tagged text\", () => pm.expect(pm.response.json().map(p => p.id)).to.eql([Number(need(\"summarizeId\"))]));"
+                  "pm.test(\"public prompts tagged text\", () => pm.expect(pm.response.json().map(p => p.title)).to.eql([\"Email polisher\", \"Explain like I am five\", \"Meeting minutes\", \"Summarize text\"]));"
                 ]
               }
             }
@@ -678,7 +813,7 @@
                   "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
-                  "pm.test(\"empty list: the private Code review prompt is not found by its tag\", () => pm.expect(pm.response.json()).to.eql([]));",
+                  "pm.test(\"public prompts tagged code, without the private Code review\", () => pm.expect(pm.response.json().map(p => p.title)).to.eql([\"Bug report template\", \"Commit message writer\", \"Regex helper\", \"SQL query explainer\"]));",
                   "pm.test(\"nothing about the private prompt in the body\", () => pm.expect(pm.response.text()).to.not.include(\"Code review\"));"
                 ]
               }
@@ -733,7 +868,7 @@
                   "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
-                  "pm.test(\"alice has no prompts\", () => pm.expect(pm.response.json()).to.eql([]));"
+                  "pm.test(\"only alice's prompts\", () => pm.expect(pm.response.json().map(p => p.title)).to.eql([\"Commit message writer\", \"Explain like I am five\", \"Interview practice\", \"Regex helper\", \"Translate to Spanish\"]));"
                 ]
               }
             }
@@ -760,7 +895,7 @@
                   "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
-                  "pm.test(\"both filters applied\", () => pm.expect(pm.response.json().map(p => p.title)).to.eql([\"Summarize text\"]));"
+                  "pm.test(\"both filters applied\", () => pm.expect(pm.response.json().map(p => p.title)).to.eql([\"Email polisher\", \"Meeting minutes\", \"Summarize text\"]));"
                 ]
               }
             }
@@ -1143,7 +1278,7 @@
                   "const c = pm.response.json();",
                   "pm.test(\"exactly id, name, email, username, _links\", () => pm.expect(keys(c)).to.eql([\"_links\",\"email\",\"id\",\"name\",\"username\"]));",
                   "pm.test(\"identity\", () => pm.expect(c).to.include({ id: Number(need(\"sobId\")), username: need(\"sobUser\") }));",
-                  "pm.test(\"HATEOAS links\", () => pm.expect(c._links).to.eql({ \"last-prompt-added\": { href: \"/prompt/\" + need(\"codeReviewId\") }, \"last-tool-added\": { href: \"/tool/\" + need(\"toUpperId\") } }));",
+                  "pm.test(\"HATEOAS links\", () => pm.expect(c._links).to.eql({ \"last-prompt-added\": { href: \"/prompt/\" + need(\"sobLastPromptId\") }, \"last-tool-added\": { href: \"/tool/\" + need(\"toUpperId\") } }));",
                   "pm.test(\"no password\", () => pm.expect(pm.response.text()).to.not.match(/password/i));"
                 ]
               }
@@ -1174,7 +1309,7 @@
                   "const c = pm.response.json();",
                   "pm.test(\"exactly id, name, email, username, _links\", () => pm.expect(keys(c)).to.eql([\"_links\",\"email\",\"id\",\"name\",\"username\"]));",
                   "pm.test(\"identity\", () => pm.expect(c).to.include({ id: Number(need(\"aliceId\")), username: need(\"aliceUser\") }));",
-                  "pm.test(\"HATEOAS links\", () => pm.expect(c._links).to.eql({ \"last-tool-added\": { href: \"/tool/\" + need(\"reverseTextId\") } }));",
+                  "pm.test(\"HATEOAS links\", () => pm.expect(c._links).to.eql({ \"last-prompt-added\": { href: \"/prompt/\" + need(\"aliceLastPromptId\") }, \"last-tool-added\": { href: \"/tool/\" + need(\"reverseTextId\") } }));",
                   "pm.test(\"no password\", () => pm.expect(pm.response.text()).to.not.match(/password/i));"
                 ]
               }
@@ -3008,8 +3143,8 @@
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
                   "const list = pm.response.json();",
-                  "pm.test(\"rejected POSTs stored nothing; order by title\", () => pm.expect(list.map(p => p.title)).to.eql([\"Aardvark notes\", \"Code review\", \"Summarize text\", \"Translate to Catalan\"]));",
-                  "pm.test(\"private prompts reduced, public complete\", () => { pm.expect(keys(list[0])).to.eql([\"author\",\"creationDate\",\"id\",\"title\"]); pm.expect(keys(list[1])).to.eql([\"author\",\"creationDate\",\"id\",\"title\"]); pm.expect(keys(list[2])).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"tags\",\"template\",\"title\"]); pm.expect(keys(list[3])).to.eql([\"author\",\"creationDate\",\"description\",\"id\",\"tags\",\"template\",\"title\"]); });"
+                  "pm.test(\"rejected POSTs stored nothing; order by title\", () => pm.expect(pm.response.json().map(p => p.title)).to.eql([\"Aardvark notes\", \"Bug report template\", \"Code review\", \"Commit message writer\", \"Email polisher\", \"Explain like I am five\", \"Flashcard generator\", \"Interview practice\", \"Meeting minutes\", \"Regex helper\", \"SQL query explainer\", \"Summarize text\", \"Translate to Catalan\", \"Translate to Spanish\"]));",
+                  "pm.test(\"private prompts reduced, public complete\", () => { pm.expect(keys(list.find(p => p.title === \"Aardvark notes\"))).to.eql([\"author\", \"creationDate\", \"id\", \"private\", \"title\"]); pm.expect(keys(list.find(p => p.title === \"Code review\"))).to.eql([\"author\", \"creationDate\", \"id\", \"private\", \"title\"]); pm.expect(keys(list.find(p => p.title === \"Summarize text\"))).to.eql([\"author\", \"creationDate\", \"description\", \"id\", \"tags\", \"template\", \"title\"]); pm.expect(keys(list.find(p => p.title === \"Translate to Catalan\"))).to.eql([\"author\", \"creationDate\", \"description\", \"id\", \"tags\", \"template\", \"title\"]); });"
                 ]
               }
             }
@@ -3036,7 +3171,7 @@
                   "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
-                  "pm.test(\"both prompts tagged text\", () => pm.expect(pm.response.json().map(p => p.title)).to.eql([\"Summarize text\", \"Translate to Catalan\"]));"
+                  "pm.test(\"public prompts tagged text\", () => pm.expect(pm.response.json().map(p => p.title)).to.eql([\"Email polisher\", \"Explain like I am five\", \"Meeting minutes\", \"Summarize text\", \"Translate to Catalan\"]));"
                 ]
               }
             }
@@ -3063,7 +3198,7 @@
                   "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
-                  "pm.test(\"only the new prompt carries language\", () => pm.expect(pm.response.json().map(p => p.title)).to.eql([\"Translate to Catalan\"]));"
+                  "pm.test(\"public prompts tagged language\", () => pm.expect(pm.response.json().map(p => p.title)).to.eql([\"Translate to Catalan\", \"Translate to Spanish\"]));"
                 ]
               }
             }
@@ -3090,7 +3225,7 @@
                   "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
-                  "pm.test(\"empty list: Aardvark notes is private, so its tag is not searchable\", () => pm.expect(pm.response.json()).to.eql([]));"
+                  "pm.test(\"only public prompts tagged notes: Aardvark notes is private\", () => pm.expect(pm.response.json().map(p => p.title)).to.eql([\"Bug report template\", \"Flashcard generator\", \"Meeting minutes\"]));"
                 ]
               }
             }
@@ -3117,7 +3252,7 @@
                   "const need = name => { const v = pm.collectionVariables.get(name) || pm.environment.get(name); if (v === undefined || v === null || v === \"\") { throw new Error(\"Missing variable \" + name + \" (run the collection in order from 'Setup')\"); } return v; };",
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"content type is application/json\", () => pm.expect(ct()).to.match(/^application\\/json/));",
-                  "pm.test(\"empty list even for an authenticated non-owner\", () => pm.expect(pm.response.json()).to.eql([]));"
+                  "pm.test(\"the private notes prompt is not found even by an authenticated non-owner\", () => pm.expect(pm.response.json().map(p => p.title)).to.eql([\"Bug report template\",\"Flashcard generator\",\"Meeting minutes\"]));"
                 ]
               }
             }
@@ -3159,7 +3294,7 @@
                   "const list = pm.response.json();",
                   "const priv = list.filter(p => [\"Aardvark notes\", \"Code review\"].includes(p.title));",
                   "pm.test(\"both private prompts are listed\", () => pm.expect(priv.map(p => p.title)).to.eql([\"Aardvark notes\", \"Code review\"]));",
-                  "pm.test(\"private prompts are reduced for an authenticated non-owner too\", () => priv.forEach(p => pm.expect(keys(p)).to.eql([\"author\",\"creationDate\",\"id\",\"title\"])));",
+                  "pm.test(\"private prompts are reduced for an authenticated non-owner too\", () => priv.forEach(p => pm.expect(keys(p)).to.eql([\"author\",\"creationDate\",\"id\",\"private\",\"title\"])));",
                   "pm.test(\"no private template or tag in the body\", () => { const t = pm.response.text(); pm.expect(t).to.not.include(\"Notes about\"); pm.expect(t).to.not.include(\"list its problems\"); });"
                 ]
               }
@@ -4063,7 +4198,7 @@
                   "const c = pm.response.json();",
                   "pm.test(\"exactly id, name, email, username, _links\", () => pm.expect(keys(c)).to.eql([\"_links\",\"email\",\"id\",\"name\",\"username\"]));",
                   "pm.test(\"identity\", () => pm.expect(c).to.include({ id: Number(need(\"aliceId\")), username: need(\"aliceUser\") }));",
-                  "pm.test(\"HATEOAS links\", () => pm.expect(c._links).to.eql({ \"last-tool-added\": { href: \"/tool/\" + need(\"alicePrivateToolId\") } }));",
+                  "pm.test(\"HATEOAS links\", () => pm.expect(c._links).to.eql({ \"last-prompt-added\": { href: \"/prompt/\" + need(\"aliceLastPromptId\") }, \"last-tool-added\": { href: \"/tool/\" + need(\"alicePrivateToolId\") } }));",
                   "pm.test(\"no password\", () => pm.expect(pm.response.text()).to.not.match(/password/i));"
                 ]
               }

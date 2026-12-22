@@ -1,5 +1,7 @@
 package service;
 
+import authn.RESTRequestFilter;
+import authn.Secured;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -7,9 +9,11 @@ import jakarta.ejb.Stateless;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
@@ -32,6 +36,30 @@ public class CustomerFacadeREST extends AbstractFacade<Customer> {
     @Override
     public List<Customer> findAll() {
         return super.findAll();
+    }
+
+    /**
+     * GET /customer/me : the customer behind the Basic credentials, which the
+     * frontend uses to verify a login. The literal path wins over {id}.
+     */
+    @GET
+    @Path("me")
+    @Secured
+    public Response findMe(@HeaderParam(HttpHeaders.AUTHORIZATION) String authorization) {
+        // The filter splits "user:password" more leniently (it drops anything
+        // after a second ':'), so the credentials are checked again in full.
+        String username = authenticatedUsername(authorization);
+        if (username == null) {
+            return RESTRequestFilter.unauthorized();
+        }
+        List<Customer> found = em.createQuery(
+                "SELECT c FROM Customer c WHERE c.credentials.username = :username", Customer.class)
+                .setParameter("username", username)
+                .getResultList();
+        if (found.isEmpty()) {
+            return Response.status(Status.NOT_FOUND).build();
+        }
+        return Response.ok(found.get(0)).build();
     }
 
     /** GET /customer/{id} : customer data plus HATEOAS links to their last prompt and tool. */

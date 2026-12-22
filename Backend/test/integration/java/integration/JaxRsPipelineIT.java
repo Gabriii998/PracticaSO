@@ -80,6 +80,28 @@ class JaxRsPipelineIT extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("GET /customer/me with sob/sob -> 200 with exactly id, name, email, username")
+    void meReturnsTheAuthenticatedCustomer() {
+        InProcessJersey.Reply reply = call("GET", "customer/me", TestSupport.basic("sob", "sob"), null);
+        assertEquals(200, reply.status);
+        JsonObject me = object(reply.body);
+        assertEquals(Set.of("id", "name", "email", "username"), me.keySet());
+        assertEquals(sob, me.getJsonNumber("id").longValue());
+        assertEquals("sob", me.getString("username"));
+    }
+
+    @Test
+    @DisplayName("GET /customer/me: 401 without credentials or unknown user, 403 wrong password")
+    void meRejectsBadCredentials() {
+        InProcessJersey.Reply anonymous = call("GET", "customer/me", null, null);
+        assertEquals(401, anonymous.status);
+        assertEquals("Basic realm=\"Homework1\"", anonymous.header("WWW-Authenticate"));
+        assertEquals(401, call("GET", "customer/me", TestSupport.basic("nobody", "x"), null).status);
+        assertEquals(403, call("GET", "customer/me", TestSupport.basic("sob", "wrong"), null).status);
+        assertEquals(401, call("GET", "customer/me", TestSupport.basic("sob", "sob:junk"), null).status);
+    }
+
+    @Test
     @DisplayName("POST /prompt with truncated JSON -> 400 malformed JSON body, nothing stored")
     void malformedPromptBody() throws SQLException {
         assertJsonError(call("POST", "prompt", TestSupport.basic("sob", "sob"), "{\"title\": "), "malformed JSON body");
@@ -151,7 +173,7 @@ class JaxRsPipelineIT extends IntegrationTestBase {
         assertEquals(200, reply.status);
         JsonArray list = array(reply.body);
         assertEquals(1, list.size());
-        assertEquals(Set.of("id", "title", "author", "creationDate"), list.getJsonObject(0).keySet());
+        assertEquals(Set.of("id", "title", "author", "creationDate", "private"), list.getJsonObject(0).keySet());
         assertEquals(Set.of("id", "name", "email", "username"), list.getJsonObject(0).getJsonObject("author").keySet());
     }
 
@@ -162,7 +184,7 @@ class JaxRsPipelineIT extends IntegrationTestBase {
         long secretTool = seedTool("secret_tool", "python", true, sob);
         seedLink(open, secretTool);
         String[] secrets = {"about Private prompt", "Template of Private prompt", "\"tags\":[\"code\"]",
-            "about secret_tool", "def secret_tool", "\"private\"", "\"password\""};
+            "about secret_tool", "def secret_tool", "\"password\""};
 
         String[][] anonymousRoutes = {
             {"GET", "prompt"}, {"GET", "prompt?tag=code"}, {"GET", "prompt?author=sob"},

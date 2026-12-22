@@ -108,7 +108,7 @@ class PromptFacadeRESTTest {
         void noFiltersOrdersByTitleWithoutParameters() {
             facade.list(null, null);
             RecordedQuery q = em.onlyQuery();
-            assertEquals("SELECT p FROM Prompt p WHERE 1 = 1 ORDER BY p.title", q.jpql);
+            assertEquals("SELECT p FROM Prompt p WHERE 1 = 1 ORDER BY p.title, p.id", q.jpql);
             assertEquals(Prompt.class, q.resultClass);
             assertTrue(q.params.isEmpty());
         }
@@ -118,7 +118,7 @@ class PromptFacadeRESTTest {
             facade.list("sob", null);
             RecordedQuery q = em.onlyQuery();
             assertEquals("SELECT p FROM Prompt p WHERE 1 = 1"
-                    + " AND p.author.credentials.username = :author ORDER BY p.title", q.jpql);
+                    + " AND p.author.credentials.username = :author ORDER BY p.title, p.id", q.jpql);
             assertEquals(Map.of("author", "sob"), q.params);
         }
 
@@ -127,7 +127,7 @@ class PromptFacadeRESTTest {
             facade.list(null, "code");
             RecordedQuery q = em.onlyQuery();
             assertEquals("SELECT p FROM Prompt p JOIN p.tagEntities t WHERE 1 = 1"
-                    + " AND p.isPrivate = false AND t.code = :tag ORDER BY p.title", q.jpql);
+                    + " AND p.isPrivate = false AND t.code = :tag ORDER BY p.title, p.id", q.jpql);
             assertEquals(Map.of("tag", "code"), q.params);
         }
 
@@ -137,7 +137,7 @@ class PromptFacadeRESTTest {
             RecordedQuery q = em.onlyQuery();
             assertEquals("SELECT p FROM Prompt p JOIN p.tagEntities t WHERE 1 = 1"
                     + " AND p.isPrivate = false AND p.author.credentials.username = :author"
-                    + " AND t.code = :tag ORDER BY p.title", q.jpql);
+                    + " AND t.code = :tag ORDER BY p.title, p.id", q.jpql);
             assertEquals(Map.of("author", "sob", "tag", "code"), q.params);
         }
 

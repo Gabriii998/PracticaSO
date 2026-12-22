@@ -1,0 +1,1 @@
+- **D9 (RESPONSIVE, MOBILE FIRST):** ALWAYS use mobile first design, using @mediatype for adapting the mobile design to desktop design. 

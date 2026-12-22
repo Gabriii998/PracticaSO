@@ -65,6 +65,40 @@ class CustomerFacadeRESTTest {
         assertEquals("criteria: from Customer select root", em.onlyQuery().jpql);
     }
 
+    /** Answers the credentials lookup and the customer lookup of GET /customer/me. */
+    private void account(List<Object> credentials, List<Object> customers) {
+        em.answer(q -> q.jpql.equals("named:Credentials.findUser") ? credentials : customers);
+    }
+
+    @Test
+    @DisplayName("GET /customer/me returns the customer of the authenticated username")
+    void meReturnsTheAuthenticatedCustomer() {
+        account(List.of(TestSupport.credentials(1L, "sob", "top-secret")), List.of(sob));
+
+        Response r = facade.findMe(TestSupport.basic("sob", "top-secret"));
+
+        assertEquals(200, r.getStatus());
+        assertSame(sob, r.getEntity());
+        RecordedQuery lookup = em.queries().get(1);
+        assertEquals("SELECT c FROM Customer c WHERE c.credentials.username = :username", lookup.jpql);
+        assertEquals(Map.of("username", "sob"), lookup.params);
+    }
+
+    @Test
+    void meWithoutACustomerRowIs404() {
+        account(List.of(TestSupport.credentials(1L, "sob", "top-secret")), List.of());
+        assertEquals(404, facade.findMe(TestSupport.basic("sob", "top-secret")).getStatus());
+    }
+
+    @Test
+    @DisplayName("GET /customer/me rejects a password the filter would truncate at ':'")
+    void meRejectsCredentialsThatDoNotMatchInFull() {
+        account(List.of(TestSupport.credentials(1L, "sob", "top-secret")), List.of(sob));
+        Response r = facade.findMe(TestSupport.basic("sob", "top-secret:junk"));
+        assertEquals(401, r.getStatus());
+        assertEquals("Basic realm=\"Homework1\"", r.getHeaderString("WWW-Authenticate"));
+    }
+
     @Test
     void unknownCustomerIs404WithoutLinkQueries() {
         Response r = facade.find(99L);

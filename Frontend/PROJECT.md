@@ -25,9 +25,9 @@ Two-tier web platform acting as a centralized repository for reusable LLM **prom
 | Frontend MVC | Jakarta MVC 2.0 (Eclipse Krazo) + CDI | Verify exact Krazo JAR in P2 starter code |
 | Frontend Views | JSP + JSTL + Expression Language (EL) | No Java scriptlets in JSP |
 | Frontend REST Client | Jakarta REST Client (`jakarta.ws.rs.client.Client`) | Server-side calls to Backend REST |
-| Styling / CSS | External CSS + Bootstrap 5.3.x *(confirm with starter code/professor)* | Mobile + desktop responsive layout |
+| Styling / CSS | External CSS + Bootstrap 5.3.x, mobile first *(confirm with professor; the starter ships 3.3.7)* | Mobile + desktop responsive layout |
 | Optional Local Agent | Pyodide (WebAssembly) + local Ollama | Client-side only; zero Backend changes |
-| Build System | NetBeans / Ant | Do not migrate to Maven or Gradle |
+| Build System | Backend: NetBeans / Ant. Frontend (`Frontend/Homework2`): Maven, as the course starter | Do not migrate either one |
 
 ## 3. Architecture & Boundaries
 
@@ -100,6 +100,7 @@ Base URL (configurable constant, never scattered hardcoded strings): `http://loc
 | `GET /tool/{id}` | If private | 200, 401, 404 |
 | `POST /tool` | `@Secured` | 201 + `Location` + `{"id":n}`, 400 |
 | `GET /customer` | No | 200, never returns passwords |
+| `GET /customer/me` | `@Secured` | 200 (the logged-in customer), 401, 403; used to verify a login |
 | `GET /customer/{id}` | No | 200 with HATEOAS `_links`, 404 |
 
 ## 6. Security Rules (Mandatory)
@@ -143,4 +144,4 @@ Every controller, REST client, Backend facade, JSP view, and JS file must satisf
 * `Frontend/UserService/` is a JAX-RS in-memory sample, not the Jakarta MVC starter: do not build Practice 2 controllers on top of `UserResource.java`.
 * `Backend` `POST /prompt` and `POST /tool` currently do not verify that `author` equals the authenticated user (fix in Backend cleanup task).
 * `Backend` database name is still `homework1` instead of `sob_grup_NN` (update once group number is final).
-* `Backend` reduced private prompt payload in `GET /prompt` omits `private`, `description`, and `tags` (review during Backend cleanup so Frontend can render the private/public icon reliably).
+* `Backend` reduced private prompts carry `"private": true` in `GET /prompt`, but still omit `description` and `tags`.

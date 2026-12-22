@@ -12,6 +12,7 @@ import model.entities.Customer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import testsupport.TestSupport;
 
 class CustomerIT extends IntegrationTestBase {
 
@@ -68,6 +69,16 @@ class CustomerIT extends IntegrationTestBase {
         assertEquals(Map.of("last-tool-added", Map.of("href", "/tool/" + tool)),
                 links(request(em -> customers(em).find(alice))));
         assertEquals(Map.of(), links(request(em -> customers(em).find(carol))));
+    }
+
+    @Test
+    @DisplayName("GET /customer/me finds the stored customer of the credentials' username")
+    void meIsTheCustomerOfTheCredentials() {
+        Response r = request(em -> customers(em).findMe(TestSupport.basic("alice", "alice-pw")));
+        assertEquals(200, r.getStatus());
+        Customer me = (Customer) r.getEntity();
+        assertEquals(alice, me.getId());
+        assertEquals("alice", me.getUsername());
     }
 
     @Test

@@ -22,6 +22,7 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.GenericEntity;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -45,14 +46,74 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
         super(Prompt.class);
     }
 
+    private static final int DEFAULT_PAGE_SIZE = 9;
+    private static final int MAX_PAGE_SIZE = 50;
+
     /**
-     * GET /prompt?author=&tag= : all prompts by title, filtered in the database.
-     * The tag filter only matches public prompts: a private prompt is listed
-     * without its tags, so matching it would reveal them (see project.md).
+     * GET /prompt?author=&tag=[&page=&size=] : prompts by title, filtered in the
+     * database. Without page and size the whole list is returned. With either
+     * one, only that page is returned, X-Total-Count carries the number of
+     * matches.
      */
     @GET
-    public List<Prompt> list(@QueryParam("author") String author, @QueryParam("tag") String tag) {
-        StringBuilder jpql = new StringBuilder("SELECT p FROM Prompt p");
+    public Response search(@QueryParam("author") String author, @QueryParam("tag") String tag,
+            @QueryParam("page") String page, @QueryParam("size") String size) {
+        if (page == null && size == null) {
+            return listResponse(list(author, tag)).build();
+        }
+        Integer pageNumber = positiveInt(page, 1);
+        Integer pageSize = positiveInt(size, DEFAULT_PAGE_SIZE);
+        if (pageNumber == null || pageSize == null || pageSize > MAX_PAGE_SIZE) {
+            return badRequest("page must be at least 1 and size between 1 and " + MAX_PAGE_SIZE);
+        }
+
+        long total = bind(em.createQuery("SELECT COUNT(p) FROM Prompt p" + filter(author, tag), Long.class),
+                author, tag).getSingleResult();
+        long offset = (pageNumber - 1L) * pageSize;
+        List<Prompt> items = new ArrayList<>();
+        if (offset < total) {
+            items = select(author, tag)
+                    .setFirstResult((int) offset)
+                    .setMaxResults(pageSize)
+                    .getResultList().stream()
+                    .map(p -> p.isPrivate() ? summary(p) : p)
+                    .collect(Collectors.toList());
+        }
+        return listResponse(items).header("X-Total-Count", total).build();
+    }
+
+    /** The unpaginated listing of GET /prompt. */
+    public List<Prompt> list(String author, String tag) {
+        return select(author, tag).getResultList().stream()
+                .map(p -> p.isPrivate() ? summary(p) : p)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * GET /prompt/tags : distinct tags of the public prompts, alphabetically.
+     * Private prompts are left out for the same reason as in the tag filter.
+     */
+    @GET
+    @Path("tags")
+    public List<String> usedTags() {
+        return em.createQuery("SELECT DISTINCT t.code FROM Prompt p JOIN p.tagEntities t"
+                + " WHERE p.isPrivate = false ORDER BY t.code", String.class)
+                .getResultList();
+    }
+
+    // The id breaks ties so that equal titles cannot move between pages.
+    private TypedQuery<Prompt> select(String author, String tag) {
+        return bind(em.createQuery("SELECT p FROM Prompt p" + filter(author, tag) + " ORDER BY p.title, p.id",
+                Prompt.class), author, tag);
+    }
+
+    /**
+     * JOIN and WHERE shared by the listing and its count. The tag filter only
+     * matches public prompts: a private prompt is listed without its tags, so
+     * matching it would reveal them (see project.md).
+     */
+    private static String filter(String author, String tag) {
+        StringBuilder jpql = new StringBuilder();
         if (tag != null) {
             jpql.append(" JOIN p.tagEntities t");
         }
@@ -66,18 +127,35 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
         if (tag != null) {
             jpql.append(" AND t.code = :tag");
         }
-        jpql.append(" ORDER BY p.title");
+        return jpql.toString();
+    }
 
-        TypedQuery<Prompt> query = em.createQuery(jpql.toString(), Prompt.class);
+    private static <T> TypedQuery<T> bind(TypedQuery<T> query, String author, String tag) {
         if (author != null) {
             query.setParameter("author", author);
         }
         if (tag != null) {
             query.setParameter("tag", tag);
         }
-        return query.getResultList().stream()
-                .map(p -> p.isPrivate() ? summary(p) : p)
-                .collect(Collectors.toList());
+        return query;
+    }
+
+    private static Response.ResponseBuilder listResponse(List<Prompt> prompts) {
+        return Response.ok(new GenericEntity<List<Prompt>>(prompts) {
+        });
+    }
+
+    /** The value, the fallback when absent, or null when it is not a positive integer. */
+    private static Integer positiveInt(String value, int fallback) {
+        if (value == null) {
+            return fallback;
+        }
+        try {
+            int number = Integer.parseInt(value);
+            return number >= 1 ? number : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /** GET /prompt/{id} : private prompts require authentication. */
@@ -225,7 +303,7 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
         return tags;
     }
 
-    /** What a private prompt shows in listings: id, title, author and creation date. */
+    /** What a private prompt shows in listings: id, title, author, creation date and the flag. */
     private static Prompt summary(Prompt prompt) {
         Prompt summary = new Prompt();
         summary.setId(prompt.getId());
@@ -233,6 +311,7 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
         summary.setAuthor(prompt.getAuthor());
         summary.setCreationDate(prompt.getCreationDate());
         summary.setPrivate(true);
+        summary.markPrivate();
         return summary;
     }
 

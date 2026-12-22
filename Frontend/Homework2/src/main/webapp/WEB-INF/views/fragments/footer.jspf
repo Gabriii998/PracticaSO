@@ -1,0 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
+<footer class="container py-3 text-center text-body-secondary small">
+    SOB · Practice 2
+</footer>

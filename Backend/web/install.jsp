@@ -63,6 +63,27 @@
                 }
                 out.println("<pre> -> " + datum + "<pre>");
             }
+            /* Extra prompts so the catalog has two pages. */
+            String demo[][] = {
+                {"Bug report template", "Turns loose notes about a failure into a structured bug report with steps to reproduce, expected behaviour, actual behaviour and the environment where it happened", "0", "1", "2,4"},
+                {"Commit message writer", "Writes a concise commit message from a diff", "0", "2", "2"},
+                {"Email polisher", "Rewrites an email so it sounds clear and polite", "0", "1", "1"},
+                {"Explain like I am five", "Explains a difficult idea with simple words and one everyday example", "0", "2", "1"},
+                {"Flashcard generator", "Builds study flashcards from lecture notes", "0", "1", "4"},
+                {"Interview practice", "Asks interview questions one at a time and comments on each answer", "1", "2", "1"},
+                {"Meeting minutes", "Condenses a meeting transcript into decisions and action items", "0", "1", "1,4"},
+                {"Regex helper", "Proposes a regular expression from a few examples", "0", "2", "2"},
+                {"SQL query explainer", "Explains what a SQL query does, clause by clause", "0", "1", "2"},
+                {"Translate to Spanish", "Translates a text to Spanish keeping its tone", "0", "2", "3"}
+            };
+            for (String[] row : demo) {
+                stmt.executeUpdate("INSERT INTO " + schema + ".PROMPT (ID, TITLE, DESCRIPTION, TEMPLATE, ISPRIVATE, CREATIONDATE, AUTHOR_ID) VALUES (NEXT VALUE FOR PROMPT_GEN, '"
+                        + row[0] + "', '" + row[1] + "', '{{input}}', " + row[2] + ", CURRENT_TIMESTAMP, " + row[3] + ")");
+                for (String tagId : row[4].split(",")) {
+                    stmt.executeUpdate("INSERT INTO " + schema + ".PROMPT_TAG (PROMPT_ID, TAG_ID) SELECT ID, " + tagId + " FROM " + schema + ".PROMPT WHERE TITLE = '" + row[0] + "'");
+                }
+                out.println("<pre> -> demo prompt: " + row[0] + "</pre>");
+            }
         %>
         <button onclick="window.location='<%=request.getSession().getServletContext().getContextPath()%>'">Go home</button>
     </body>

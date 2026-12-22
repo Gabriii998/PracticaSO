@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
+import jakarta.json.bind.annotation.JsonbProperty;
 import jakarta.json.bind.annotation.JsonbTransient;
 import jakarta.json.bind.annotation.JsonbTypeDeserializer;
 import jakarta.persistence.Column;
@@ -19,6 +20,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
+import jakarta.persistence.Transient;
 import jakarta.xml.bind.annotation.XmlRootElement;
 
 /**
@@ -42,6 +44,10 @@ public class Prompt implements Serializable {
     private String template;
 
     private boolean isPrivate;
+
+    // Not stored: set only on the reduced copies of a listing.
+    @Transient
+    private boolean privateMarker;
 
     // Owning side of Prompt N-M Tag: defines the join table PROMPT_TAG.
     @ManyToMany
@@ -107,6 +113,16 @@ public class Prompt implements Serializable {
     @JsonbTypeDeserializer(StrictBooleanDeserializer.class)
     public void setPrivate(boolean isPrivate) {
         this.isPrivate = isPrivate;
+    }
+
+    /** {@code "private": true} on marked copies, omitted (null) everywhere else. */
+    @JsonbProperty("private")
+    public Boolean getPrivateMarker() {
+        return privateMarker ? Boolean.TRUE : null;
+    }
+
+    public void markPrivate() {
+        privateMarker = true;
     }
 
     /** JSON view of the tags: a list of tag codes, e.g. ["text", "code"]. */

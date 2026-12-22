@@ -25,7 +25,7 @@ Use a JDK 17 as `JAVA_HOME` (GlassFish 6.2.1 does not run on newer JDKs).
 rem Java suites + JaCoCo gates (only GlassFish's libraries are used; no server needed)
 "%ANT_HOME%\bin\ant" -f test\build-tests.xml
 
-rem Postman batch: redeploy (drop-and-create), install.jsp, 90 requests; exit code != 0 on any failure
+rem Postman batch: redeploy (drop-and-create), install.jsp, 106 requests; exit code != 0 on any failure
 test\postman\run-postman.bat
 ```
 
@@ -55,14 +55,14 @@ classes. The gates are in `test-coverage` and fail the build:
 | Integration | >= 80% | >= 80% | >= 80% | >= 80% |
 | Combined | >= 90% | >= 80% | >= 90% | >= 80% |
 
-Latest results (2026-12-21, from `build/test/coverage/*/jacoco.csv`):
+Latest results (2026-12-22, from `build/test/coverage/*/jacoco.csv`):
 
 | Report | Tests | Line | Branch | Method | Classes |
 |---|---|---|---|---|---|
-| Unit | 122 | 96.5% (385/399) | 94.3% (164/174) | 95.0% (113/119) | 13/13 |
-| Integration | 53 | 87.7% (350/399) | 81.0% (141/174) | 82.4% (98/119) | 12/13 |
-| Combined | 175 | 96.5% (385/399) | 94.3% (164/174) | 95.0% (113/119) | 13/13 |
-| Postman | 102 requests | 340/340 assertions | | | |
+| Unit | 131 | 96.8% (427/441) | 94.9% (188/198) | 95.4% (125/131) | 14/14 |
+| Integration | 62 | 88.7% (391/441) | 82.8% (164/198) | 84.0% (110/131) | 13/14 |
+| Combined | 193 | 96.8% (427/441) | 94.9% (188/198) | 95.4% (125/131) | 14/14 |
+| Postman | 106 requests | 350/350 assertions | | | |
 
 The Postman batch was run twice in a row with the same result, which shows
 the reset between runs works.
@@ -131,6 +131,11 @@ I = integration, P = Postman folder). Every selected path below is covered.
 
 **`CustomerFacadeREST.find`**
 1. unknown -> 404; 2. both links; 3. only the tool link; 4. only the prompt link; 5. no links (U, I, P 04/08)
+
+**`CustomerFacadeREST.findMe`**
+1. no credentials or unknown user -> 401; 2. wrong password -> 403 (both from the filter; I, P 01)
+3. password matching only up to a `:` -> 401 (U, I)
+4. no customer for the credentials -> 404 (U); 5. valid -> 200 without password (U, I, P 01)
 
 **`JsonBodyErrorMapper.toResponse`**
 1. JSON-P parse error -> 400 `malformed JSON body` (U, I, P)

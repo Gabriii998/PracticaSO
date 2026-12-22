@@ -1,0 +1,20 @@
+<%@ page pageEncoding="UTF-8" %>
+<header class="navbar bg-dark border-bottom" data-bs-theme="dark">
+    <div class="container">
+        <a class="navbar-brand" href="${pageContext.request.contextPath}/mvc/prompts">Prompt catalog</a>
+        <c:choose>
+            <c:when test="${userSession.authenticated}">
+                <div class="navbar-user">
+                    <span class="navbar-text">Benvingut <c:out value="${userSession.username}"/>!</span>
+                    <form method="post" action="${pageContext.request.contextPath}/mvc/logout">
+                        <input type="hidden" name="${mvc.csrf.name}" value="${mvc.csrf.token}"/>
+                        <button class="btn btn-outline-light btn-sm" type="submit">Logout</button>
+                    </form>
+                </div>
+            </c:when>
+            <c:otherwise>
+                <a class="navbar-text" href="${pageContext.request.contextPath}/mvc/login">Login</a>
+            </c:otherwise>
+        </c:choose>
+    </div>
+</header>
